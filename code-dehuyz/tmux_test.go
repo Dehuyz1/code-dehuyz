@@ -18,7 +18,9 @@ func testTmux(t *testing.T) *Tmux {
 	if err := os.WriteFile(conf, tmuxConf, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	tm := &Tmux{Socket: fmt.Sprintf("cdtest-%d", os.Getpid()), Conf: conf}
+	// One socket per test: a server killed by the previous test's cleanup may still be
+	// shutting down on a shared socket, and new-session then fails "server exited unexpectedly".
+	tm := &Tmux{Socket: fmt.Sprintf("cdtest-%d-%s", os.Getpid(), t.Name()), Conf: conf}
 	t.Cleanup(func() { exec.Command("tmux", "-L", tm.Socket, "kill-server").Run() })
 	return tm
 }
