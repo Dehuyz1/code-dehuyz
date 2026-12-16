@@ -125,6 +125,7 @@ func main() {
 	mux.HandleFunc("/api/fs/list", srv.handleFsList)
 	mux.HandleFunc("/api/fs/download", srv.handleFsDownload)
 	mux.HandleFunc("/api/fs/mkdir", srv.handleFsMkdir)
+	mux.HandleFunc("/api/fs/upload", srv.handleFsUpload)
 	mux.HandleFunc("/ws/term", srv.handleTerm)
 	log.Printf("listening on %s", cfg.Listen)
 	log.Fatal(http.ListenAndServe(cfg.Listen, auth.Middleware(mux)))

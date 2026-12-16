@@ -139,6 +139,7 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 
 /* File explorer */
 .Files-bar { display: flex; align-items: center; gap: 4px; }
+#panel-files[data-drop] { outline: 2px dashed var(--accent); outline-offset: -6px; border-radius: 8px; }
 .Crumbs { flex: 1; min-width: 0; display: flex; align-items: center; overflow-x: auto; scrollbar-width: none; white-space: nowrap; font-size: 13px; }
 .Crumbs button { flex: none; padding: 2px 4px; border: 0; border-radius: 4px; background: none; color: var(--muted); cursor: pointer; }
 .Crumbs button:hover { color: var(--text); background: var(--raise); }

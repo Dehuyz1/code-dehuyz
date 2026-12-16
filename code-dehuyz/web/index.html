@@ -23,6 +23,7 @@
     <symbol id="i-folder-plus" viewBox="0 0 24 24"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2ZM12 10v6M9 13h6"/></symbol>
     <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6"/></symbol>
     <symbol id="i-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/></symbol>
     <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></symbol>
     <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5"/></symbol>
     <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></symbol>
@@ -61,6 +62,8 @@
           <div class="Panel-tools Files-bar">
             <button class="Icon" id="files-up" aria-label="Folder induk"><svg><use href="#i-up"/></svg></button>
             <div class="Crumbs" id="crumbs"></div>
+            <button class="Icon" id="files-upload" aria-label="Upload file ke folder ini" title="Upload file ke folder ini"><svg><use href="#i-upload"/></svg></button>
+            <input type="file" id="files-pick" multiple hidden>
             <button class="Icon" id="files-refresh" aria-label="Muat ulang"><svg><use href="#i-refresh"/></svg></button>
           </div>
           <div class="Empty-side" id="files-empty" hidden>

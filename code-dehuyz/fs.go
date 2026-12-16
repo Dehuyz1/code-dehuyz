@@ -2,6 +2,8 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
+	"io"
 	"mime"
 	"net/http"
 	"os"
@@ -103,7 +105,7 @@ func (s *Server) handleFsMkdir(w http.ResponseWriter, r *http.Request) {
 	}
 	dir, ok := absDir(req.Path)
 	name := strings.TrimSpace(req.Name)
-	if !ok || name == "" || name == "." || name == ".." || strings.ContainsAny(name, "/\x00") {
+	if !ok || !validName(name) {
 		http.Error(w, "nama folder tidak valid", http.StatusBadRequest)
 		return
 	}
@@ -117,4 +119,59 @@ func (s *Server) handleFsMkdir(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, map[string]string{"path": p})
+}
+
+// validName accepts a single path element: no separators, no "." or "..".
+func validName(name string) bool {
+	return name != "" && name != "." && name != ".." && !strings.ContainsAny(name, "/\x00")
+}
+
+// shortcut: Cloudflare's free plan caps request bodies at 100 MB anyway; raise both together.
+const maxFsUpload = 100 << 20
+
+// handleFsUpload stores the raw request body as dir/name. An existing file is never
+// overwritten: the upload gets "name (1).ext", "name (2).ext", ...
+func (s *Server) handleFsUpload(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	dir, ok := absDir(r.URL.Query().Get("dir"))
+	name := strings.TrimSpace(r.URL.Query().Get("name"))
+	if !ok || !validName(name) {
+		http.Error(w, "folder atau nama file tidak valid", http.StatusBadRequest)
+		return
+	}
+	tmp, err := os.CreateTemp(dir, ".upload-*")
+	if err != nil {
+		http.Error(w, "tidak bisa menulis ke folder ini", http.StatusForbidden)
+		return
+	}
+	defer os.Remove(tmp.Name())
+	_, err = io.Copy(tmp, http.MaxBytesReader(w, r.Body, maxFsUpload))
+	if cerr := tmp.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		http.Error(w, "upload gagal: "+err.Error(), http.StatusBadRequest)
+		return
+	}
+	os.Chmod(tmp.Name(), 0o644)
+	ext := filepath.Ext(name)
+	stem := strings.TrimSuffix(name, ext)
+	for i := 0; i < 1000; i++ {
+		p := filepath.Join(dir, name)
+		if i > 0 {
+			p = filepath.Join(dir, fmt.Sprintf("%s (%d)%s", stem, i, ext))
+		}
+		// Link fails if p exists, so a concurrent file is never clobbered.
+		if err := os.Link(tmp.Name(), p); err == nil {
+			writeJSON(w, map[string]string{"path": p})
+			return
+		} else if !os.IsExist(err) {
+			http.Error(w, "gagal menyimpan file", http.StatusInternalServerError)
+			return
+		}
+	}
+	http.Error(w, "terlalu banyak file dengan nama sama", http.StatusConflict)
 }

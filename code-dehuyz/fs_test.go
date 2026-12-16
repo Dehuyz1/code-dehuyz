@@ -117,3 +117,41 @@ func TestFsMkdir(t *testing.T) {
 		}
 	}
 }
+
+func TestFsUpload(t *testing.T) {
+	root := fsTree(t)
+	s := &Server{cfg: &Config{}}
+	up := func(method, dir, name, body string) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		q := url.Values{"dir": {dir}, "name": {name}}
+		s.handleFsUpload(w, httptest.NewRequest(method, "/api/fs/upload?"+q.Encode(), strings.NewReader(body)))
+		return w
+	}
+	pathOf := func(w *httptest.ResponseRecorder) string {
+		var r struct{ Path string }
+		json.NewDecoder(w.Body).Decode(&r)
+		return r.Path
+	}
+	w := up("POST", root, "app.exe", "satu")
+	if w.Code != 200 || pathOf(w) != filepath.Join(root, "app.exe") {
+		t.Fatalf("first upload: %d", w.Code)
+	}
+	// same name again must not overwrite: it gets a numbered copy
+	w = up("POST", root, "app.exe", "dua")
+	if w.Code != 200 || pathOf(w) != filepath.Join(root, "app (1).exe") {
+		t.Fatalf("second upload: %d", w.Code)
+	}
+	for name, want := range map[string]string{"app.exe": "satu", "app (1).exe": "dua"} {
+		if b, _ := os.ReadFile(filepath.Join(root, name)); string(b) != want {
+			t.Errorf("%s = %q, want %q", name, b, want)
+		}
+	}
+	if left, _ := filepath.Glob(filepath.Join(root, ".upload-*")); len(left) > 0 {
+		t.Errorf("temp files left: %v", left)
+	}
+	for _, c := range [][3]string{{"POST", root, "../escape"}, {"POST", root, ".."}, {"POST", root, ""}, {"POST", "relative", "x"}, {"GET", root, "x"}} {
+		if w := up(c[0], c[1], c[2], "x"); w.Code == 200 {
+			t.Errorf("%v accepted", c)
+		}
+	}
+}

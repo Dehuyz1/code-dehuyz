@@ -302,7 +302,7 @@ function sessionRow(p, s) {
   const label = `${p.name} · ${s.agent} · ${s.title || s.id.slice(0, 8)}`;
   const b = el('button', { className: 'Sess', type: 'button', title: s.title },
     el('span', { className: 'Sess-dot' }),
-    el('span', { className: 'Sess-title', textContent: s.title || '(tanpa judul)' }),
+    el('span', { className: 'Sess-title', textContent: s.id ? s.title || '(tanpa judul)' : 'Sesi baru · belum ada chat' }),
     el('span', { className: 'Tag', textContent: s.agent }),
     el('span', { className: 'Sess-meta', textContent: (s.tmux ? 'aktif · ' : '') + ago(s.mtime) }));
   if (s.tmux) b.dataset.live = '';
@@ -310,8 +310,10 @@ function sessionRow(p, s) {
   b.onclick = () => (s.tmux ? attach(s.tmux, label) : openSession(p.path, s.agent, s.id, label));
   const row = el('li', { className: 'Sess-row' }, b);
   if (s.tmux) {
-    const k = iconBtn('x', 'Tutup sesi ' + (s.title || ''));
-    confirmable(k, 'sess:' + s.tmux, 'yakin?', () => killSession(s.tmux));
+    // Claude/omp only save a transcript after the first message, so an empty session can't be resumed.
+    const k = iconBtn('x', s.id ? 'Tutup sesi ' + (s.title || '') : 'Buang sesi baru (belum ada chat, tidak bisa dilanjutkan)');
+    if (!s.id) k.title = 'Belum ada chat: sesi ini hilang kalau ditutup';
+    confirmable(k, 'sess:' + s.tmux, s.id ? 'yakin?' : 'buang?', () => killSession(s.tmux));
     row.append(k);
   }
   return row;
@@ -400,6 +402,38 @@ async function showFiles(path) {
 }
 $('files-up').onclick = () => state.filesParent && showFiles(state.filesParent);
 $('files-refresh').onclick = () => showFiles(state.filesPath || '/');
+
+// Upload into the folder being browsed; the server never overwrites (it adds " (1)").
+function uploadTo(dir, file) {
+  return new Promise((resolve, reject) => {
+    const x = new XMLHttpRequest();
+    x.open('POST', '/api/fs/upload?' + new URLSearchParams({ dir, name: file.name }));
+    x.upload.onprogress = (e) => e.lengthComputable && toast(`Mengupload ${file.name}… ${Math.floor(e.loaded / e.total * 100)}%`);
+    x.onload = () => {
+      if (x.status === 401) { location.href = '/login'; return; }
+      if (x.status === 413) return reject(new Error('file terlalu besar (maks 100 MB)'));
+      x.status === 200 ? resolve(JSON.parse(x.responseText).path) : reject(new Error(x.responseText.trim() || x.statusText));
+    };
+    x.onerror = () => reject(new Error('koneksi terputus'));
+    x.send(file);
+  });
+}
+async function uploadFiles(files) {
+  const dir = state.filesPath;
+  if (!dir || !files.length) return;
+  let ok = 0;
+  for (const f of files) {
+    try { await uploadTo(dir, f); ok++; } catch (e) { toast(`Upload ${f.name} gagal: ${e.message}`); }
+  }
+  if (ok) toast(ok === 1 ? `Terupload: ${files[0].name}` : `${ok} file terupload`);
+  if (state.filesPath === dir) showFiles(dir);
+}
+$('files-upload').onclick = () => $('files-pick').click();
+$('files-pick').onchange = (e) => { uploadFiles([...e.target.files]); e.target.value = ''; };
+const filesPanel = $('panel-files');
+filesPanel.addEventListener('dragover', (e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); filesPanel.dataset.drop = ''; } });
+filesPanel.addEventListener('dragleave', (e) => { if (!filesPanel.contains(e.relatedTarget)) delete filesPanel.dataset.drop; });
+filesPanel.addEventListener('drop', (e) => { e.preventDefault(); delete filesPanel.dataset.drop; uploadFiles([...e.dataTransfer.files]); });
 
 // ---------- add-project picker ----------
 const picker = $('picker');
