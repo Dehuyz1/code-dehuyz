@@ -50,7 +50,7 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 
 /* Layout: sidebar left */
 .App { display: grid; grid-template-columns: var(--side-w) 1fr; height: 100dvh; }
-.Main { display: grid; grid-template-rows: auto 1fr auto; min-width: 0; min-height: 0; }
+.Main { display: grid; grid-template-rows: auto 1fr auto; grid-template-columns: minmax(0, 1fr); min-width: 0; min-height: 0; }
 
 .Top { display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 8px 0 12px; background: var(--panel); border-bottom: 1px solid var(--line); }
 .Top-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
@@ -63,7 +63,7 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 .Term { position: relative; min-height: 0; padding: 6px 0 0 8px; background: #0a0a0a; }
 .Term .xterm { height: 100%; }
 .Term.drop { outline: 2px dashed var(--accent); outline-offset: -8px; }
-.Empty { position: absolute; inset: 0; z-index: 5; display: grid; place-content: center; gap: 2px; padding: 24px; text-align: center; background: #0a0a0a; }
+.Empty { position: absolute; inset: 0; z-index: 5; display: grid; place-content: center; grid-template-columns: minmax(0, 46ch); gap: 2px; padding: 24px; text-align: center; background: #0a0a0a; }
 .Empty[hidden] { display: none; }
 .Empty p { margin: 0; }
 

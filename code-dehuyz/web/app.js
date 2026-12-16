@@ -590,7 +590,8 @@ if (!CSS.supports('animation-timeline: scroll()')) {
 }
 openBtn.addEventListener('click', openDrawer);
 $('drawer-close').addEventListener('click', closeDrawer);
-drawer.addEventListener('click', (e) => { if (narrow.matches && !sheet.contains(e.target)) closeDrawer(); });
+// composedPath, not sheet.contains(target): sidebar buttons re-render and detach their target before this runs
+drawer.addEventListener('click', (e) => { if (narrow.matches && !e.composedPath().includes(sheet)) closeDrawer(); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && drawer.hasAttribute('aria-modal')) closeDrawer(); });
 
 // ---------- settings ----------
