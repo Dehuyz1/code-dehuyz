@@ -1,7 +1,6 @@
 package main
 
 import (
-	"path/filepath"
 	"reflect"
 	"testing"
 	"unicode/utf8"
@@ -73,14 +72,5 @@ func TestOmpGroupsByCwd(t *testing.T) {
 	}
 	if len(m) != 2 {
 		t.Fatalf("broken file must be skipped, got keys %v", reflect.ValueOf(m).MapKeys())
-	}
-}
-
-func TestListProjects(t *testing.T) {
-	root, _ := filepath.Abs("testdata/projects")
-	got := ListProjects(root)
-	want := []string{root, filepath.Join(root, "alpha"), filepath.Join(root, "beta")}
-	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("got %v want %v", got, want)
 	}
 }

@@ -4,7 +4,7 @@
 
 const $ = (id) => document.getElementById(id);
 const enc = new TextEncoder();
-const state = { data: null, tmux: null, ws: null, retry: 0, collapsed: new Set(JSON.parse(localStorage.getItem('collapsed') || '[]')), showAll: new Set(), addOpen: new Set(), armed: null };
+const state = { data: null, tmux: null, ws: null, retry: 0, collapsed: new Set(JSON.parse(localStorage.getItem('collapsed') || '[]')), showAll: new Set(), addOpen: new Set(), armed: null, filesPath: null, filesParent: null, pick: null, pickParent: null };
 
 // ---------- terminal ----------
 const term = new Terminal({
@@ -201,6 +201,21 @@ const el = (tag, props = {}, ...kids) => {
   for (const k of kids) if (k != null) n.append(k);
   return n;
 };
+const SVG = 'http://www.w3.org/2000/svg';
+function icon(id) {
+  const s = document.createElementNS(SVG, 'svg');
+  s.setAttribute('aria-hidden', 'true');
+  const u = document.createElementNS(SVG, 'use');
+  u.setAttribute('href', '#i-' + id);
+  s.append(u);
+  return s;
+}
+function iconBtn(id, label, onclick, cls = '') {
+  const b = el('button', { className: ('Icon ' + cls).trim(), type: 'button', title: label, onclick });
+  b.setAttribute('aria-label', label);
+  b.append(icon(id));
+  return b;
+}
 function ago(iso) {
   const s = (Date.now() - new Date(iso)) / 1000;
   if (s < 60) return 'baru saja';
@@ -208,46 +223,74 @@ function ago(iso) {
   if (s < 86400) return Math.floor(s / 3600) + ' jam lalu';
   return Math.floor(s / 86400) + ' hari lalu';
 }
+function size(n) {
+  if (n < 1024) return n + ' B';
+  const u = ['KB', 'MB', 'GB', 'TB'];
+  let i = -1;
+  do { n /= 1024; i++; } while (n >= 1024 && i < u.length - 1);
+  return (n < 10 ? n.toFixed(1) : Math.round(n)) + ' ' + u[i];
+}
+const base = (p) => p.split('/').filter(Boolean).pop() || '/';
+const join = (dir, name) => (dir === '/' ? '' : dir) + '/' + name;
+
+// two-step confirm without browser dialogs; survives the 5 s re-render via state.armed
+function confirmable(btn, key, armedText, action) {
+  if (state.armed === key) {
+    btn.dataset.armed = '';
+    btn.replaceChildren(armedText);
+  }
+  btn.onclick = () => {
+    if (state.armed === key) { state.armed = null; return action(); }
+    state.armed = key;
+    render();
+    setTimeout(() => { if (state.armed === key) { state.armed = null; render(); } }, 3000);
+  };
+}
 
 function render() {
   const d = state.data;
   if (!d) return;
+  $('projects-empty').hidden = d.projects.length > 0;
   const q = $('filter').value.trim().toLowerCase();
   const ul = $('projects');
   const scroll = ul.scrollTop;
   ul.replaceChildren();
   for (const p of d.projects) {
-    if (q && !p.name.toLowerCase().includes(q)) continue;
+    if (q && !p.name.toLowerCase().includes(q) && !p.path.toLowerCase().includes(q)) continue;
     const li = el('li', { className: 'Proj' });
-    if (state.collapsed.has(p.path)) li.dataset.collapsed = '';
-    const toggle = el('button', { className: 'Proj-toggle', type: 'button' },
-      el('span', { className: 'chev', textContent: '▾', ariaHidden: 'true' }),
-      el('span', { className: 'Proj-name', textContent: p.name }));
-    toggle.setAttribute('aria-expanded', String(!state.collapsed.has(p.path)));
+    const collapsed = state.collapsed.has(p.path);
+    if (collapsed) li.dataset.collapsed = '';
+    const toggle = el('button', { className: 'Proj-toggle', type: 'button', title: p.path },
+      icon('chevron'), el('span', { className: 'Proj-name', textContent: p.name }));
+    toggle.setAttribute('aria-expanded', String(!collapsed));
     toggle.onclick = () => {
-      state.collapsed.has(p.path) ? state.collapsed.delete(p.path) : state.collapsed.add(p.path);
+      collapsed ? state.collapsed.delete(p.path) : state.collapsed.add(p.path);
       localStorage.setItem('collapsed', JSON.stringify([...state.collapsed]));
       render();
     };
     const badge = el('span', { className: 'Badge', textContent: `${p.active}/${p.total}`, title: 'aktif / total sesi' });
     if (!p.active) badge.dataset.zero = '';
+    const add = iconBtn('plus', 'Sesi baru di ' + p.name, () => {
+      state.addOpen.has(p.path) ? state.addOpen.delete(p.path) : state.addOpen.add(p.path);
+      state.collapsed.delete(p.path);
+      render();
+    }, 'Proj-add');
+    const files = iconBtn('folder', 'File di ' + p.name, () => showFiles(p.path));
+    const remove = iconBtn('x', 'Hapus ' + p.name + ' dari daftar');
+    confirmable(remove, 'proj:' + p.path, 'hapus?', () => removeProject(p.path));
+    li.append(el('div', { className: 'Proj-head' }, toggle, badge, add, files, remove));
+
     const agents = el('div', { className: 'Agents', hidden: !state.addOpen.has(p.path) });
     for (const a of d.agents) {
       agents.append(el('button', { type: 'button', textContent: '+ ' + a, onclick: () => { state.addOpen.delete(p.path); openSession(p.path, a, '', `${p.name} · ${a} · baru`); } }));
     }
-    const add = el('button', { className: 'Btn Proj-add', type: 'button', textContent: '+', ariaLabel: 'Sesi baru di ' + p.name });
-    add.onclick = () => {
-      state.addOpen.has(p.path) ? state.addOpen.delete(p.path) : state.addOpen.add(p.path);
-      state.collapsed.delete(p.path);
-      render();
-    };
-    li.append(el('div', { className: 'Proj-head' }, toggle, badge, add), agents);
+    li.append(agents);
 
     const list = el('ul', { className: 'Sessions' });
     const limit = state.showAll.has(p.path) ? Infinity : 10;
     p.sessions.slice(0, limit).forEach((s) => list.append(sessionRow(p, s)));
     if (p.sessions.length > limit) {
-      list.append(el('li', {}, el('button', { className: 'More', type: 'button', textContent: `lihat semua (${p.sessions.length})`, onclick: () => { state.showAll.add(p.path); render(); } })));
+      list.append(el('li', {}, el('button', { className: 'More', type: 'button', textContent: `Lihat semua (${p.sessions.length})`, onclick: () => { state.showAll.add(p.path); render(); } })));
     }
     li.append(list);
     ul.append(li);
@@ -267,25 +310,163 @@ function sessionRow(p, s) {
   b.onclick = () => (s.tmux ? attach(s.tmux, label) : openSession(p.path, s.agent, s.id, label));
   const row = el('li', { className: 'Sess-row' }, b);
   if (s.tmux) {
-    const k = el('button', { className: 'Btn Kill', type: 'button', textContent: '✕', ariaLabel: 'Tutup sesi ' + (s.title || '') });
-    if (state.armed === s.tmux) { k.dataset.armed = ''; k.textContent = 'yakin?'; }
-    k.onclick = () => {
-      if (state.armed === s.tmux) { state.armed = null; return killSession(s.tmux); }
-      state.armed = s.tmux;
-      render();
-      setTimeout(() => { if (state.armed === s.tmux) { state.armed = null; render(); } }, 3000);
-    };
+    const k = iconBtn('x', 'Tutup sesi ' + (s.title || ''));
+    confirmable(k, 'sess:' + s.tmux, 'yakin?', () => killSession(s.tmux));
     row.append(k);
   }
   return row;
 }
 $('filter').addEventListener('input', render);
 
-// ---------- drawer (narrow screens): popover + scroll snap, sheet on the right ----------
+async function removeProject(path) {
+  try {
+    await api('/api/projects?path=' + encodeURIComponent(path), { method: 'DELETE' });
+    toast('Project dihapus dari daftar. File di VPS tidak disentuh.');
+    refresh();
+  } catch (e) { toast(e.message); }
+}
+
+// ---------- tabs ----------
+const tabs = { projects: $('tab-projects'), files: $('tab-files') };
+function selectTab(which) {
+  for (const [k, t] of Object.entries(tabs)) {
+    const on = k === which;
+    t.setAttribute('aria-selected', String(on));
+    t.tabIndex = on ? 0 : -1;
+    $('panel-' + k).hidden = !on;
+  }
+  if (which === 'files' && !state.filesPath) {
+    const cur = findSession((s) => s.tmux && s.tmux === state.tmux);
+    showFiles(cur?.p.path || state.data?.projects[0]?.path || state.data?.home || '/');
+  }
+}
+tabs.projects.onclick = () => selectTab('projects');
+tabs.files.onclick = () => selectTab('files');
+$('drawer').querySelector('.Tabs').addEventListener('keydown', (e) => {
+  if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+  const next = tabs.projects.getAttribute('aria-selected') === 'true' ? 'files' : 'projects';
+  selectTab(next);
+  tabs[next].focus();
+});
+
+// ---------- file explorer ----------
+async function showFiles(path) {
+  state.filesPath = path;
+  if ($('panel-files').hidden) selectTab('files');
+  let r;
+  try { r = await api('/api/fs/list?path=' + encodeURIComponent(path)); } catch (e) {
+    $('files').replaceChildren();
+    $('files-empty').hidden = false;
+    $('files-empty-text').textContent = 'Tidak bisa membuka folder: ' + e.message;
+    return;
+  }
+  state.filesPath = r.path;
+  state.filesParent = r.parent;
+  const crumbs = $('crumbs');
+  crumbs.replaceChildren();
+  const parts = r.path.split('/').filter(Boolean);
+  crumbs.append(el('button', { type: 'button', textContent: '/', title: '/', onclick: () => showFiles('/') }));
+  parts.forEach((name, i) => {
+    const to = '/' + parts.slice(0, i + 1).join('/');
+    if (i) crumbs.append(el('span', { textContent: '/' }));
+    crumbs.append(el('button', { type: 'button', textContent: name, title: to, onclick: () => showFiles(to) }));
+  });
+  crumbs.scrollLeft = crumbs.scrollWidth;
+  $('files-up').disabled = r.path === '/';
+
+  const ul = $('files');
+  ul.replaceChildren();
+  for (const f of r.entries) {
+    const full = join(r.path, f.name);
+    let row;
+    if (f.dir) {
+      row = el('button', { className: 'File', type: 'button', title: full, onclick: () => showFiles(full) },
+        icon('folder'), el('span', { className: 'File-name', textContent: f.name }), el('span'));
+      row.dataset.dir = '';
+    } else {
+      row = el('a', { className: 'File', href: '/api/fs/download?path=' + encodeURIComponent(full), download: f.name, title: 'Download ' + f.name },
+        icon('file'), el('span', { className: 'File-name', textContent: f.name }),
+        el('span', { className: 'File-meta', textContent: size(f.size) }));
+      const dl = icon('download');
+      dl.classList.add('dl');
+      row.append(dl);
+    }
+    if (f.name.startsWith('.')) row.dataset.hidden = '';
+    ul.append(el('li', {}, row));
+  }
+  $('files-empty').hidden = r.entries.length > 0;
+  $('files-empty-text').textContent = 'Folder ini kosong.';
+  ul.scrollTop = 0;
+}
+$('files-up').onclick = () => state.filesParent && showFiles(state.filesParent);
+$('files-refresh').onclick = () => showFiles(state.filesPath || '/');
+
+// ---------- add-project picker ----------
+const picker = $('picker');
+const pickErr = (m) => { $('picker-err').textContent = m || ''; };
+async function pickerGo(path) {
+  try {
+    const r = await api('/api/fs/list?path=' + encodeURIComponent(path));
+    state.pick = r.path;
+    state.pickParent = r.parent;
+    $('picker-path').value = r.path;
+    $('picker-up').disabled = r.path === '/';
+    pickErr();
+    const ul = $('picker-dirs');
+    ul.replaceChildren();
+    const dirs = r.entries.filter((f) => f.dir && !f.name.startsWith('.'));
+    for (const f of dirs) {
+      const full = join(r.path, f.name);
+      const b = el('button', { className: 'File', type: 'button', title: full, onclick: () => pickerGo(full) },
+        icon('folder'), el('span', { className: 'File-name', textContent: f.name }), el('span'));
+      b.dataset.dir = '';
+      ul.append(el('li', {}, b));
+    }
+    if (!dirs.length) ul.append(el('li', { className: 'Dirs-empty', textContent: 'Tidak ada subfolder.' }));
+  } catch (e) { pickErr(e.message); }
+}
+$('add-project').onclick = () => {
+  pickErr();
+  $('picker-new').value = '';
+  picker.showModal();
+  pickerGo(state.pick || state.data?.home || '/');
+};
+const onEnter = (input, fn) => input.addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter') return;
+  e.preventDefault(); // the form's first button would close the dialog
+  if (e.isComposing || e.keyCode === 229) return;
+  fn();
+});
+onEnter($('picker-path'), () => pickerGo($('picker-path').value.trim()));
+$('picker-up').onclick = () => state.pickParent && pickerGo(state.pickParent);
+async function mkdir() {
+  const name = $('picker-new').value.trim();
+  if (!name) { pickErr('Isi nama folder baru dulu.'); return; }
+  try {
+    const r = await api('/api/fs/mkdir', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: state.pick, name }) });
+    $('picker-new').value = '';
+    pickerGo(r.path);
+  } catch (e) { pickErr(e.message); }
+}
+$('picker-mkdir').onclick = mkdir;
+onEnter($('picker-new'), mkdir);
+$('picker-add').onclick = async () => {
+  const path = $('picker-path').value.trim();
+  try {
+    const r = await api('/api/projects', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path }) });
+    picker.close();
+    state.collapsed.delete(r.path);
+    toast('Project ditambahkan: ' + base(r.path));
+    await refresh();
+  } catch (e) { pickErr(e.message); }
+};
+
+// ---------- drawer (narrow screens): popover + scroll snap, sheet on the left ----------
 const drawer = $('drawer');
 const scroller = drawer.querySelector('.Drawer-scroller');
 const sheet = drawer.querySelector('.Drawer-sheet');
 const openBtn = $('drawer-open');
+const closedLeft = () => scroller.scrollWidth;
 
 function applyLayout() {
   if (narrow.matches) {
@@ -309,14 +490,14 @@ async function openDrawer() {
   $('main').inert = true;
   drawer.setAttribute('aria-modal', 'true');
   if (!CSS.supports('scroll-initial-target', 'nearest')) {
-    scroller.scrollTo({ left: 0, behavior: 'instant' });
+    scroller.scrollTo({ left: closedLeft(), behavior: 'instant' });
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
   }
-  scroller.scrollTo({ left: scroller.scrollWidth, behavior: 'auto' });
+  scroller.scrollTo({ left: 0, behavior: 'auto' });
 }
 function closeDrawer() {
   if (!narrow.matches || !drawer.matches(':popover-open')) return;
-  scroller.scrollTo({ left: 0, behavior: 'auto' });
+  scroller.scrollTo({ left: closedLeft(), behavior: 'auto' });
 }
 function onDrawerClosed() {
   if (!drawer.hasAttribute('aria-modal')) return;
@@ -333,7 +514,7 @@ new IntersectionObserver((entries) => {
   if (e.intersectionRatio === 1) openBtn.setAttribute('aria-expanded', 'true');
 }, { root: drawer, threshold: [visible, 1] }).observe(sheet);
 if (!CSS.supports('animation-timeline: scroll()')) {
-  scroller.addEventListener('scroll', () => drawer.style.setProperty('--drawer-backdrop', scroller.scrollLeft / sheet.offsetWidth));
+  scroller.addEventListener('scroll', () => drawer.style.setProperty('--drawer-backdrop', 1 - scroller.scrollLeft / sheet.offsetWidth));
 }
 openBtn.addEventListener('click', openDrawer);
 $('drawer-close').addEventListener('click', closeDrawer);

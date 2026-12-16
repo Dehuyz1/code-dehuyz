@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -17,12 +18,16 @@ func testServer(t *testing.T) (*Server, string) {
 	root := t.TempDir()
 	os.Mkdir(filepath.Join(root, "app"), 0o755)
 	s := &Server{
+		projects: LoadProjectStore(filepath.Join(t.TempDir(), "projects.json")),
 		cfg: &Config{ProjectsRoot: root, Agents: []Agent{
 			{Name: "claude", New: "sleep 30", Resume: "sleep 30 # {id}", Sessions: "claude"},
 		}},
 		tm:         testTmux(t),
 		claudeRoot: t.TempDir(),
 		ompRoot:    t.TempDir(),
+	}
+	if err := s.projects.Add(filepath.Join(root, "app")); err != nil {
+		t.Fatal(err)
 	}
 	return s, root
 }
@@ -36,8 +41,10 @@ func postSession(s *Server, body string) *httptest.ResponseRecorder {
 func TestCreateSessionValidates(t *testing.T) {
 	s, root := testServer(t)
 	app := filepath.Join(root, "app")
+	os.Mkdir(filepath.Join(root, "unregistered"), 0o755)
 	for _, body := range []string{
 		`{"project":"/etc","agent":"claude"}`,
+		`{"project":"` + filepath.Join(root, "unregistered") + `","agent":"claude"}`,
 		`{"project":"` + app + `/../../etc","agent":"claude"}`,
 		`{"project":"` + app + `","agent":"rm"}`,
 		`{"project":"` + app + `","agent":"claude","id":"x; touch /tmp/pwned"}`,
@@ -81,7 +88,7 @@ func TestProjectsBindsNewSession(t *testing.T) {
 	os.Chtimes(filepath.Join(dir, "old-session.jsonl"), past, past)
 	os.WriteFile(filepath.Join(dir, "new-session.jsonl"), []byte(`{"type":"user","message":{"content":"halo"}}`), 0o644)
 
-	pr := s.projects()
+	pr := s.listProjects()
 	var p *projectJSON
 	for i := range pr.Projects {
 		if pr.Projects[i].Path == app {
@@ -94,7 +101,40 @@ func TestProjectsBindsNewSession(t *testing.T) {
 	if p.Sessions[0].ID != "new-session" || p.Sessions[0].Tmux != r.Tmux || p.Sessions[0].Title != "halo" {
 		t.Fatalf("first session = %+v (tmux %q)", p.Sessions[0], r.Tmux)
 	}
-	if pr.Projects[0].Name != "(root)" {
-		t.Fatalf("root name = %q", pr.Projects[0].Name)
+	if len(pr.Projects) != 1 {
+		t.Fatalf("only registered projects are listed, got %d", len(pr.Projects))
+	}
+}
+
+func projectReq(s *Server, method, target, body string) *httptest.ResponseRecorder {
+	w := httptest.NewRecorder()
+	s.handleProjects(w, httptest.NewRequest(method, target, strings.NewReader(body)))
+	return w
+}
+
+func TestProjectsAddRemoveAPI(t *testing.T) {
+	s, root := testServer(t)
+	other := filepath.Join(root, "other")
+	os.Mkdir(other, 0o755)
+	if w := projectReq(s, "POST", "/api/projects", `{"path":"`+other+`"}`); w.Code != 200 {
+		t.Fatalf("add: %d %s", w.Code, w.Body)
+	}
+	if w := projectReq(s, "POST", "/api/projects", `{"path":"`+filepath.Join(root, "missing")+`"}`); w.Code != http.StatusBadRequest {
+		t.Fatalf("add missing: %d", w.Code)
+	}
+	if !s.projects.Has(other) {
+		t.Fatal("not registered")
+	}
+	if w := projectReq(s, "DELETE", "/api/projects?path="+url.QueryEscape(other), ""); w.Code != http.StatusNoContent || s.projects.Has(other) {
+		t.Fatalf("remove: %d", w.Code)
+	}
+}
+
+func TestRemoveProjectWithLiveSessionRefused(t *testing.T) {
+	s, root := testServer(t)
+	app := filepath.Join(root, "app")
+	postSession(s, `{"project":"`+app+`","agent":"claude"}`)
+	if w := projectReq(s, "DELETE", "/api/projects?path="+url.QueryEscape(app), ""); w.Code != http.StatusConflict || !s.projects.Has(app) {
+		t.Fatalf("code %d, still registered %v", w.Code, s.projects.Has(app))
 	}
 }

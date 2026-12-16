@@ -16,7 +16,8 @@ type Agent struct {
 type Config struct {
 	Listen       string  `json:"listen"`
 	Origin       string  `json:"origin"`
-	ProjectsRoot string  `json:"projects_root"`
+	ProjectsRoot string  `json:"projects_root"` // start folder of the project picker
+	ProjectsFile string  `json:"projects_file"` // hand-picked project list
 	PasteDir     string  `json:"paste_dir"`
 	PasswordHash string  `json:"password_hash"`
 	Secret       string  `json:"secret"`
@@ -29,7 +30,7 @@ func LoadConfig(path string) (*Config, error) {
 	if err != nil {
 		return nil, err
 	}
-	c := &Config{Listen: "127.0.0.1:8160", ProjectsRoot: "/home/project", PasteDir: "/tmp/code-dehuyz-paste"}
+	c := &Config{Listen: "127.0.0.1:8160", ProjectsRoot: "/home/project", ProjectsFile: "/var/lib/code-dehuyz/projects.json", PasteDir: "/tmp/code-dehuyz-paste"}
 	if err := json.Unmarshal(b, c); err != nil {
 		return nil, err
 	}

@@ -6,7 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"sort"
 	"strings"
 	"time"
 )
@@ -140,23 +139,6 @@ func ReadOmp(ompRoot string) map[string][]Session {
 			s.Title = shortTitle(firstUser)
 		}
 		out[cwd] = append(out[cwd], s)
-	}
-	return out
-}
-
-// ListProjects returns root itself plus its non-hidden subdirectories, sorted by name.
-func ListProjects(root string) []string {
-	out := []string{root}
-	entries, _ := os.ReadDir(root)
-	var names []string
-	for _, e := range entries {
-		if e.IsDir() && !strings.HasPrefix(e.Name(), ".") {
-			names = append(names, e.Name())
-		}
-	}
-	sort.Strings(names)
-	for _, n := range names {
-		out = append(out, filepath.Join(root, n))
 	}
 	return out
 }

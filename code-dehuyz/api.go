@@ -12,6 +12,7 @@ import (
 type Server struct {
 	cfg                 *Config
 	tm                  *Tmux
+	projects            *ProjectStore
 	claudeRoot, ompRoot string
 }
 
@@ -25,6 +26,7 @@ type projectJSON struct {
 
 type projectsJSON struct {
 	Agents   []string      `json:"agents"`
+	Home     string        `json:"home"` // where the folder picker starts
 	Projects []projectJSON `json:"projects"`
 }
 
@@ -47,22 +49,18 @@ func (s *Server) readSessions(path string, omp map[string][]Session) []Session {
 	return out
 }
 
-func (s *Server) projects() projectsJSON {
+func (s *Server) listProjects() projectsJSON {
 	live, _ := s.tm.List()
 	var omp map[string][]Session
-	res := projectsJSON{Projects: []projectJSON{}}
+	res := projectsJSON{Home: s.cfg.ProjectsRoot, Projects: []projectJSON{}}
 	for _, a := range s.cfg.Agents {
 		res.Agents = append(res.Agents, a.Name)
 		if a.Sessions == "omp" && omp == nil {
 			omp = ReadOmp(s.ompRoot)
 		}
 	}
-	root := filepath.Clean(s.cfg.ProjectsRoot)
-	for _, path := range ListProjects(root) {
+	for _, path := range s.projects.List() {
 		p := projectJSON{Name: filepath.Base(path), Path: path, Sessions: []Session{}}
-		if path == root {
-			p.Name = "(root)"
-		}
 		files := s.readSessions(path, omp)
 		sort.Slice(files, func(i, j int) bool { return files[i].Mtime.After(files[j].Mtime) })
 
@@ -110,20 +108,41 @@ func (s *Server) projects() projectsJSON {
 }
 
 func (s *Server) handleProjects(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, s.projects())
+	switch r.Method {
+	case http.MethodGet:
+		writeJSON(w, s.listProjects())
+	case http.MethodPost:
+		var req struct{ Path string }
+		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&req) != nil {
+			http.Error(w, "bad json", http.StatusBadRequest)
+			return
+		}
+		if err := s.projects.Add(req.Path); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		writeJSON(w, map[string]string{"path": filepath.Clean(req.Path)})
+	case http.MethodDelete:
+		p := r.URL.Query().Get("path")
+		live, _ := s.tm.List()
+		for _, l := range live {
+			if l.Project == p {
+				http.Error(w, "masih ada sesi aktif di project ini; tutup sesinya dulu", http.StatusConflict)
+				return
+			}
+		}
+		if err := s.projects.Remove(p); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	default:
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+	}
 }
 
 // session ids are interpolated into a shell command: keep them strictly alphanumeric + dash.
 var validID = regexp.MustCompile(`^[A-Za-z0-9-]{1,80}$`)
-
-func (s *Server) isProject(p string) bool {
-	for _, q := range ListProjects(filepath.Clean(s.cfg.ProjectsRoot)) {
-		if p == q {
-			return true
-		}
-	}
-	return false
-}
 
 func (s *Server) liveByName(name string) *Live {
 	live, _ := s.tm.List()
@@ -156,7 +175,7 @@ func (s *Server) handleSessions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	agent := s.cfg.Agent(req.Agent)
-	if agent == nil || !s.isProject(req.Project) || (req.ID != "" && !validID.MatchString(req.ID)) {
+	if agent == nil || !s.projects.Has(req.Project) || (req.ID != "" && !validID.MatchString(req.ID)) {
 		http.Error(w, "invalid project, agent or id", http.StatusBadRequest)
 		return
 	}
