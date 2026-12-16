@@ -9,7 +9,9 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
+	"time"
 
 	"golang.org/x/crypto/bcrypt"
 )
@@ -41,8 +43,30 @@ func main() {
 		log.Fatal(err)
 	}
 	auth := NewAuth(cfg)
+	conf := filepath.Join(os.TempDir(), "code-dehuyz-tmux.conf")
+	if err := os.WriteFile(conf, tmuxConf, 0o644); err != nil {
+		log.Fatal(err)
+	}
+	home, _ := os.UserHomeDir()
+	srv := &Server{
+		cfg:        cfg,
+		tm:         &Tmux{Socket: "codedeck", Conf: conf},
+		claudeRoot: filepath.Join(home, ".claude", "projects"),
+		ompRoot:    filepath.Join(home, ".omp", "agent", "sessions"),
+	}
+	go func() {
+		for {
+			cleanupPaste(cfg.PasteDir, time.Now())
+			time.Sleep(time.Hour)
+		}
+	}()
+
 	mux := http.NewServeMux()
 	mux.HandleFunc("/login", auth.HandleLogin)
+	mux.HandleFunc("/api/projects", srv.handleProjects)
+	mux.HandleFunc("/api/sessions", srv.handleSessions)
+	mux.HandleFunc("/api/upload", srv.handleUpload)
+	mux.HandleFunc("/ws/term", srv.handleTerm)
 	log.Printf("listening on %s", cfg.Listen)
 	log.Fatal(http.ListenAndServe(cfg.Listen, auth.Middleware(mux)))
 }

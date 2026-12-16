@@ -1,0 +1,187 @@
+package main
+
+import (
+	"encoding/json"
+	"net/http"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strings"
+)
+
+type Server struct {
+	cfg                 *Config
+	tm                  *Tmux
+	claudeRoot, ompRoot string
+}
+
+type projectJSON struct {
+	Name     string    `json:"name"`
+	Path     string    `json:"path"`
+	Active   int       `json:"active"`
+	Total    int       `json:"total"`
+	Sessions []Session `json:"sessions"`
+}
+
+type projectsJSON struct {
+	Agents   []string      `json:"agents"`
+	Projects []projectJSON `json:"projects"`
+}
+
+func writeJSON(w http.ResponseWriter, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	json.NewEncoder(w).Encode(v)
+}
+
+func (s *Server) readSessions(path string, omp map[string][]Session) []Session {
+	var out []Session
+	for _, a := range s.cfg.Agents {
+		switch a.Sessions {
+		case "claude":
+			out = append(out, ReadClaude(s.claudeRoot, path)...)
+		case "omp":
+			out = append(out, omp[path]...)
+		}
+	}
+	return out
+}
+
+func (s *Server) projects() projectsJSON {
+	live, _ := s.tm.List()
+	var omp map[string][]Session
+	res := projectsJSON{Projects: []projectJSON{}}
+	for _, a := range s.cfg.Agents {
+		res.Agents = append(res.Agents, a.Name)
+		if a.Sessions == "omp" && omp == nil {
+			omp = ReadOmp(s.ompRoot)
+		}
+	}
+	root := filepath.Clean(s.cfg.ProjectsRoot)
+	for _, path := range ListProjects(root) {
+		p := projectJSON{Name: filepath.Base(path), Path: path, Sessions: []Session{}}
+		if path == root {
+			p.Name = "(root)"
+		}
+		files := s.readSessions(path, omp)
+		sort.Slice(files, func(i, j int) bool { return files[i].Mtime.After(files[j].Mtime) })
+
+		claimed := map[string]bool{}
+		var mine []*Live
+		for i := range live {
+			if live[i].Project == path {
+				mine = append(mine, &live[i])
+				claimed[live[i].SID] = true
+			}
+		}
+		// A session started fresh has no id yet: bind it to the newest unclaimed
+		// file of its agent written after the tmux session started.
+		for _, l := range mine {
+			if l.SID != "" {
+				continue
+			}
+			for _, f := range files {
+				if f.Agent == l.Agent && !claimed[f.ID] && !f.Mtime.Before(l.Created) {
+					l.SID, claimed[f.ID] = f.ID, true
+					s.tm.SetSID(l.Name, f.ID)
+					break
+				}
+			}
+		}
+		byID := map[string]*Live{}
+		for _, l := range mine {
+			byID[l.Agent+"/"+l.SID] = l
+		}
+		for i := range files {
+			if l := byID[files[i].Agent+"/"+files[i].ID]; l != nil {
+				files[i].Tmux = l.Name
+				delete(byID, files[i].Agent+"/"+files[i].ID)
+			}
+		}
+		// live sessions without a file yet come first
+		for _, l := range byID {
+			p.Sessions = append(p.Sessions, Session{Agent: l.Agent, ID: l.SID, Title: "sesi baru", Mtime: l.Created, Tmux: l.Name})
+		}
+		p.Sessions = append(p.Sessions, files...)
+		p.Active, p.Total = len(mine), len(p.Sessions)
+		res.Projects = append(res.Projects, p)
+	}
+	return res
+}
+
+func (s *Server) handleProjects(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, s.projects())
+}
+
+// session ids are interpolated into a shell command: keep them strictly alphanumeric + dash.
+var validID = regexp.MustCompile(`^[A-Za-z0-9-]{1,80}$`)
+
+func (s *Server) isProject(p string) bool {
+	for _, q := range ListProjects(filepath.Clean(s.cfg.ProjectsRoot)) {
+		if p == q {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *Server) liveByName(name string) *Live {
+	live, _ := s.tm.List()
+	for i := range live {
+		if live[i].Name == name {
+			return &live[i]
+		}
+	}
+	return nil
+}
+
+func (s *Server) handleSessions(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodDelete {
+		name := r.URL.Query().Get("tmux")
+		if s.liveByName(name) == nil {
+			http.Error(w, "no such session", http.StatusNotFound)
+			return
+		}
+		s.tm.Kill(name)
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	var req struct{ Project, Agent, ID string }
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&req); err != nil {
+		http.Error(w, "bad json", http.StatusBadRequest)
+		return
+	}
+	agent := s.cfg.Agent(req.Agent)
+	if agent == nil || !s.isProject(req.Project) || (req.ID != "" && !validID.MatchString(req.ID)) {
+		http.Error(w, "invalid project, agent or id", http.StatusBadRequest)
+		return
+	}
+	live, _ := s.tm.List()
+	if req.ID != "" {
+		for _, l := range live {
+			if l.Project == req.Project && l.Agent == req.Agent && l.SID == req.ID {
+				writeJSON(w, map[string]string{"tmux": l.Name})
+				return
+			}
+		}
+	}
+	name := SessionName(req.Agent, req.ID)
+	for _, l := range live {
+		if l.Name == name { // same id prefix elsewhere: fall back to a random name
+			name = SessionName(req.Agent, "")
+		}
+	}
+	cmd := agent.New
+	if req.ID != "" {
+		cmd = strings.ReplaceAll(agent.Resume, "{id}", req.ID)
+	}
+	if err := s.tm.Start(name, req.Project, cmd, req.Project, req.Agent, req.ID); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	writeJSON(w, map[string]string{"tmux": name})
+}
