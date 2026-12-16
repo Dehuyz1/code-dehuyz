@@ -104,7 +104,10 @@ async function openSession(project, agent, id, label) {
 
 async function killSession(name) {
   try {
+    await refresh(); // the list may be up to 5s old; a first message sent just now binds the transcript
+    const hasChat = !!findSession((x) => x.tmux === name)?.s.id;
     await api('/api/sessions?tmux=' + encodeURIComponent(name), { method: 'DELETE' });
+    if (!hasChat) toast('Sesi ditutup. Belum ada chat, jadi tidak ada yang disimpan di daftar.');
     refresh();
   } catch (e) { toast('Gagal menutup: ' + e.message); }
 }
@@ -349,7 +352,7 @@ function sessionRow(p, s) {
   const row = el('li', { className: 'Sess-row' }, b);
   if (s.tmux) {
     // Claude/omp only save a transcript after the first message, so an empty session can't be resumed.
-    const k = iconBtn('x', s.id ? 'Tutup sesi ' + (s.title || '') : 'Buang sesi baru (belum ada chat, tidak bisa dilanjutkan)');
+    const k = iconBtn('x', s.id ? 'Tutup sesi ' + (s.title || '') : 'Tutup sesi baru (belum ada chat, tidak tersimpan)');
     if (!s.id) k.title = 'Belum ada chat: sesi ini hilang kalau ditutup';
     confirmable(k, 'sess:' + s.tmux, 'tutup?', () => killSession(s.tmux));
     row.append(k);
