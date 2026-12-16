@@ -3,9 +3,11 @@ package main
 import (
 	"bufio"
 	"crypto/rand"
+	"embed"
 	"encoding/hex"
 	"flag"
 	"fmt"
+	"io/fs"
 	"log"
 	"net/http"
 	"os"
@@ -15,6 +17,17 @@ import (
 
 	"golang.org/x/crypto/bcrypt"
 )
+
+//go:embed web
+var webFiles embed.FS
+
+// noCache makes browsers revalidate the small embedded UI after each deploy.
+func noCache(h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-cache")
+		h.ServeHTTP(w, r)
+	})
+}
 
 func main() {
 	cfgPath := flag.String("config", "/etc/code-dehuyz/config.json", "config file")
@@ -61,7 +74,12 @@ func main() {
 		}
 	}()
 
+	webFS, _ := fs.Sub(webFiles, "web")
+	if loginHTML, err = fs.ReadFile(webFS, "login.html"); err != nil {
+		log.Fatal(err)
+	}
 	mux := http.NewServeMux()
+	mux.Handle("/", noCache(http.FileServerFS(webFS)))
 	mux.HandleFunc("/login", auth.HandleLogin)
 	mux.HandleFunc("/api/projects", srv.handleProjects)
 	mux.HandleFunc("/api/sessions", srv.handleSessions)

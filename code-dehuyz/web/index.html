@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+<meta name="color-scheme" content="dark">
+<title>code.dehuyz</title>
+<link rel="stylesheet" href="/vendor/xterm.css">
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<div class="App" id="app">
+  <main class="Main" id="main">
+    <header class="Top">
+      <span class="Top-dot" id="status-dot" title="status koneksi"></span>
+      <span class="Top-title" id="top-title">Pilih sesi</span>
+      <button class="Btn Top-input" id="toggle-input" aria-pressed="false" title="Kotak ketik">⌨</button>
+      <button class="Btn Top-menu" id="drawer-open" aria-label="Projects" aria-expanded="false" aria-controls="drawer">☰</button>
+    </header>
+    <div class="Term" id="term">
+      <div class="Empty" id="empty">
+        <p>Pilih sesi di daftar project, atau tekan <b>+</b> untuk sesi baru.</p>
+        <p class="Muted">Screenshot bisa langsung di-paste (Ctrl+V) atau di-drop ke terminal.</p>
+      </div>
+    </div>
+    <form class="Input" id="input" hidden>
+      <div class="Keys" role="toolbar" aria-label="Tombol terminal">
+        <button type="button" class="Key" data-key="\x1b">Esc</button>
+        <button type="button" class="Key" data-key="\t">Tab</button>
+        <button type="button" class="Key" data-key="\x1b[A" aria-label="Atas">↑</button>
+        <button type="button" class="Key" data-key="\x1b[B" aria-label="Bawah">↓</button>
+        <button type="button" class="Key" data-key="\x03">^C</button>
+        <button type="button" class="Key" data-key="/">/</button>
+        <button type="button" class="Key" data-key="\r" aria-label="Enter">⏎</button>
+      </div>
+      <div class="Compose">
+        <label for="input-text" class="sr-only">Pesan</label>
+        <textarea id="input-text" rows="1" placeholder="Ketik, atau paste gambar…" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+        <label class="Btn Attach" title="Lampirkan gambar">📎<input type="file" id="attach" accept="image/*" multiple hidden></label>
+        <button type="submit" class="Btn Send" aria-label="Kirim">➤</button>
+      </div>
+    </form>
+  </main>
+
+  <aside class="Drawer" id="drawer" aria-label="Projects">
+    <div class="Drawer-scroller">
+      <div class="Drawer-spacer"></div>
+      <nav class="Drawer-sheet">
+        <div class="Side-head">
+          <input type="search" id="filter" placeholder="Filter projects…" aria-label="Filter projects">
+          <button class="Btn Side-close" id="drawer-close" aria-label="Tutup">✕</button>
+        </div>
+        <div class="Side-label">PROJECTS</div>
+        <ul class="Projects" id="projects"></ul>
+      </nav>
+    </div>
+  </aside>
+</div>
+<div class="Toast" id="toast" role="status" aria-live="polite"></div>
+<script src="/vendor/xterm.js"></script>
+<script src="/vendor/addon-fit.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>
