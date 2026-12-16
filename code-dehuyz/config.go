@@ -1,0 +1,49 @@
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"os"
+)
+
+type Agent struct {
+	Name     string `json:"name"`
+	New      string `json:"new"`
+	Resume   string `json:"resume"`
+	Sessions string `json:"sessions"`
+}
+
+type Config struct {
+	Listen       string  `json:"listen"`
+	Origin       string  `json:"origin"`
+	ProjectsRoot string  `json:"projects_root"`
+	PasteDir     string  `json:"paste_dir"`
+	PasswordHash string  `json:"password_hash"`
+	Secret       string  `json:"secret"`
+	Agents       []Agent `json:"agents"`
+	Insecure     bool    `json:"insecure"` // dev only: cookie without Secure (plain http on 127.0.0.1)
+}
+
+func LoadConfig(path string) (*Config, error) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	c := &Config{Listen: "127.0.0.1:8160", ProjectsRoot: "/home/project", PasteDir: "/tmp/code-dehuyz-paste"}
+	if err := json.Unmarshal(b, c); err != nil {
+		return nil, err
+	}
+	if c.PasswordHash == "" || len(c.Secret) < 32 || c.Origin == "" || len(c.Agents) == 0 {
+		return nil, errors.New("config: password_hash, secret (>=32 chars), origin and agents are required")
+	}
+	return c, nil
+}
+
+func (c *Config) Agent(name string) *Agent {
+	for i := range c.Agents {
+		if c.Agents[i].Name == name {
+			return &c.Agents[i]
+		}
+	}
+	return nil
+}
