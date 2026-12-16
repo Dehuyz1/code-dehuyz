@@ -75,6 +75,7 @@
         </section>
         <footer class="Side-foot">
           <button class="Btn Side-settings" id="open-settings"><svg aria-hidden="true"><use href="#i-settings"/></svg>Pengaturan</button>
+          <button class="Btn Side-settings" id="open-trash"><svg aria-hidden="true"><use href="#i-trash"/></svg>Sampah</button>
         </footer>
       </nav>
       <div class="Drawer-spacer"></div>
@@ -140,6 +141,17 @@
       <button type="button" class="Btn Btn-primary" id="picker-add">Tambah folder ini</button>
     </footer>
   </form>
+</dialog>
+
+<dialog class="Picker Settings" id="trash-bin" aria-labelledby="trash-title">
+  <div class="Picker-body">
+    <header class="Picker-head">
+      <h2 id="trash-title">Sampah</h2>
+      <button class="Icon" id="trash-close" aria-label="Tutup"><svg><use href="#i-x"/></svg></button>
+    </header>
+    <p class="Muted Trash-note">Sesi yang dihapus disimpan di sini 24 jam, lalu dihapus permanen.</p>
+    <ul class="Trash-list" id="trash-list"></ul>
+  </div>
 </dialog>
 
 <dialog class="Picker Settings" id="settings" aria-labelledby="settings-title">

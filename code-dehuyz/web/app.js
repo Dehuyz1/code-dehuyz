@@ -4,7 +4,7 @@
 
 const $ = (id) => document.getElementById(id);
 const enc = new TextEncoder();
-const state = { data: null, tmux: null, ws: null, retry: 0, collapsed: new Set(JSON.parse(localStorage.getItem('collapsed') || '[]')), showAll: new Set(), addOpen: new Set(), armed: null, filesPath: null, filesParent: null, pick: null, pickParent: null };
+const state = { data: null, tmux: null, ws: null, retry: 0, collapsed: new Set(JSON.parse(localStorage.getItem('collapsed') || '[]')), showAll: new Set(), addOpen: new Set(), armed: null, armedAt: 0, filesPath: null, filesParent: null, pick: null, pickParent: null };
 
 // ---------- terminal ----------
 const term = new Terminal({
@@ -112,7 +112,7 @@ async function killSession(name) {
 async function trashSession(project, s) {
   try {
     await api('/api/sessions/trash', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ project, agent: s.agent, id: s.id }) });
-    toast('Sesi dihapus dari daftar.');
+    toast('Sesi dipindah ke Sampah. Bisa dipulihkan selama 24 jam.');
     refresh();
   } catch (e) { toast('Gagal menghapus: ' + e.message); }
 }
@@ -273,8 +273,13 @@ function confirmable(btn, key, armedText, action) {
     btn.replaceChildren(armedText);
   }
   btn.onclick = () => {
-    if (state.armed === key) { state.armed = null; return action(); }
+    if (state.armed === key) {
+      if (Date.now() - state.armedAt < 500) return; // a double tap must not confirm by itself
+      state.armed = null;
+      return action();
+    }
     state.armed = key;
+    state.armedAt = Date.now();
     render();
     setTimeout(() => { if (state.armed === key) { state.armed = null; render(); } }, 3000);
   };
@@ -346,11 +351,11 @@ function sessionRow(p, s) {
     // Claude/omp only save a transcript after the first message, so an empty session can't be resumed.
     const k = iconBtn('x', s.id ? 'Tutup sesi ' + (s.title || '') : 'Buang sesi baru (belum ada chat, tidak bisa dilanjutkan)');
     if (!s.id) k.title = 'Belum ada chat: sesi ini hilang kalau ditutup';
-    confirmable(k, 'sess:' + s.tmux, s.id ? 'yakin?' : 'buang?', () => killSession(s.tmux));
+    confirmable(k, 'sess:' + s.tmux, 'tutup?', () => killSession(s.tmux));
     row.append(k);
   } else if (s.id) {
     const d = iconBtn('trash', 'Hapus sesi ' + (s.title || ''));
-    d.title = 'Hapus dari daftar (dipindah ke folder sampah di VPS)';
+    d.title = 'Pindah ke Sampah (bisa dipulihkan 24 jam)';
     confirmable(d, 'trash:' + s.agent + s.id, 'hapus?', () => trashSession(p.path, s));
     row.append(d);
   }
@@ -593,6 +598,35 @@ $('drawer-close').addEventListener('click', closeDrawer);
 // composedPath, not sheet.contains(target): sidebar buttons re-render and detach their target before this runs
 drawer.addEventListener('click', (e) => { if (narrow.matches && !e.composedPath().includes(sheet)) closeDrawer(); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && drawer.hasAttribute('aria-modal')) closeDrawer(); });
+
+// ---------- trash bin ----------
+const trashBin = $('trash-bin');
+function leftTime(iso) {
+  const m = Math.max(0, Math.round((new Date(iso) - Date.now()) / 60000));
+  return m >= 60 ? Math.floor(m / 60) + ' jam' : m + ' menit';
+}
+async function loadTrash() {
+  const ul = $('trash-list');
+  try {
+    const items = await api('/api/trash');
+    ul.replaceChildren(...items.map((t) => el('li', { className: 'Trash-item' },
+      el('span', { className: 'Trash-title', textContent: t.title || t.id.slice(0, 8), title: t.title }),
+      el('span', { className: 'Trash-meta', textContent: `${t.name} · ${t.agent} · dihapus permanen dalam ${leftTime(t.expires)}` }),
+      el('button', { className: 'Btn', type: 'button', textContent: 'Pulihkan', onclick: () => restoreTrash(t.key) }))));
+    if (!items.length) ul.append(el('li', { className: 'Trash-empty', textContent: 'Sampah kosong.' }));
+  } catch (e) { if (e.message !== 'login') ul.replaceChildren(el('li', { className: 'Trash-empty', textContent: 'Gagal membaca sampah: ' + e.message })); }
+}
+async function restoreTrash(key) {
+  try {
+    await api('/api/trash/restore', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key }) });
+    toast('Sesi dipulihkan.');
+    loadTrash();
+    refresh();
+  } catch (e) { toast('Gagal memulihkan: ' + e.message); }
+}
+$('open-trash').onclick = () => { closeDrawer(); trashBin.showModal(); loadTrash(); };
+$('trash-close').onclick = () => trashBin.close();
+trashBin.addEventListener('click', (e) => { if (e.target === trashBin) trashBin.close(); });
 
 // ---------- settings ----------
 const settings = $('settings');

@@ -109,6 +109,7 @@ func main() {
 	go func() {
 		for {
 			cleanupPaste(cfg.PasteDir, time.Now())
+			srv.purgeTrash(time.Now())
 			time.Sleep(time.Hour)
 		}
 	}()
@@ -124,6 +125,8 @@ func main() {
 	mux.HandleFunc("/api/projects", srv.handleProjects)
 	mux.HandleFunc("/api/sessions", srv.handleSessions)
 	mux.HandleFunc("/api/sessions/trash", srv.handleTrash)
+	mux.HandleFunc("/api/trash", srv.handleTrashList)
+	mux.HandleFunc("/api/trash/restore", srv.handleTrashRestore)
 	mux.HandleFunc("/api/upload", srv.handleUpload)
 	mux.HandleFunc("/api/fs/list", srv.handleFsList)
 	mux.HandleFunc("/api/fs/download", srv.handleFsDownload)
