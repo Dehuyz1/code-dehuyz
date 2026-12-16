@@ -168,12 +168,28 @@ function setInputVisible(v) {
 setInputVisible(localStorage.getItem('input') ? localStorage.getItem('input') === '1' : narrow.matches);
 $('toggle-input').addEventListener('click', () => setInputVisible($('input').hidden));
 
+// The compose box is a contenteditable so Android keyboards can paste clipboard images into it.
+const inputText = () => input.innerText.replace(/\u00a0/g, ' ').replace(/\n$/, '');
+function insertText(text) {
+  input.focus();
+  if (!document.execCommand('insertText', false, text)) input.append(text); // execCommand keeps undo + caret
+}
+async function attachImages(files) {
+  for (const f of files) {
+    try {
+      const path = await upload(f);
+      const t = inputText();
+      insertText((t && !/\s$/.test(t) ? ' ' : '') + path + ' ');
+    } catch (err) { toast('Upload gagal: ' + err.message); }
+  }
+}
+
 $('input').addEventListener('submit', (e) => {
   e.preventDefault();
-  const text = input.value;
+  const text = inputText();
   // bracketed paste keeps multi-line text as one prompt; then Enter submits it
   send(text ? '\x1b[200~' + text + '\x1b[201~\r' : '\r');
-  input.value = '';
+  input.replaceChildren();
   if (!narrow.matches) term.focus();
 });
 input.addEventListener('keydown', (e) => {
@@ -183,18 +199,27 @@ input.addEventListener('keydown', (e) => {
     $('input').requestSubmit();
   }
 });
-input.addEventListener('paste', async (e) => {
+input.addEventListener('paste', (e) => {
+  e.preventDefault(); // never let HTML/images land in the box as markup
   const files = images(e.clipboardData?.files);
-  if (!files.length) return;
-  e.preventDefault();
-  for (const f of files) {
-    try { input.value += (input.value && !input.value.endsWith(' ') ? ' ' : '') + await upload(f) + ' '; } catch (err) { toast('Upload gagal: ' + err.message); }
-  }
+  if (files.length) attachImages(files);
+  else insertText(e.clipboardData?.getData('text/plain') || '');
 });
-$('attach').addEventListener('change', async (e) => {
-  for (const f of images(e.target.files)) {
-    try { input.value += (input.value && !input.value.endsWith(' ') ? ' ' : '') + await upload(f) + ' '; } catch (err) { toast('Upload gagal: ' + err.message); }
+// Some keyboards insert an image element instead of firing paste: upload it and drop the element.
+new MutationObserver(async () => {
+  for (const img of input.querySelectorAll('img')) {
+    const src = img.src;
+    img.remove();
+    try {
+      const blob = await (await fetch(src)).blob();
+      if (blob.type.startsWith('image/')) attachImages([new File([blob], 'paste.' + (blob.type.split('/')[1] || 'png'), { type: blob.type })]);
+    } catch (err) { toast('Gambar tidak bisa dibaca: ' + err.message); }
   }
+  // keep the box plain text: unwrap anything else rich (bold, links) a keyboard may add
+  for (const n of input.querySelectorAll(':not(br):not(div)')) n.replaceWith(n.textContent);
+}).observe(input, { childList: true, subtree: true });
+$('attach').addEventListener('change', async (e) => {
+  await attachImages(images(e.target.files));
   e.target.value = '';
 });
 document.querySelectorAll('.Key').forEach((b) => {

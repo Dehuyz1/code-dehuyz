@@ -105,8 +105,9 @@
         <button type="button" class="Key" data-key="\r" aria-label="Enter">⏎</button>
       </div>
       <div class="Compose">
-        <label for="input-text" class="sr-only">Pesan</label>
-        <textarea id="input-text" rows="1" placeholder="Ketik, atau paste gambar…" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+        <!-- contenteditable, not textarea: Android keyboards (Gboard clipboard) can only insert images into rich fields -->
+        <div id="input-text" class="Compose-text" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Pesan"
+             data-placeholder="Ketik, atau paste gambar…" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="send"></div>
         <label class="Icon Attach" aria-label="Lampirkan gambar"><svg aria-hidden="true"><use href="#i-clip"/></svg><input type="file" id="attach" accept="image/*" multiple hidden></label>
         <button type="submit" class="Icon Send" aria-label="Kirim"><svg><use href="#i-send"/></svg></button>
       </div>
