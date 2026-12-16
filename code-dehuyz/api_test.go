@@ -138,3 +138,67 @@ func TestRemoveProjectWithLiveSessionRefused(t *testing.T) {
 		t.Fatalf("code %d, still registered %v", w.Code, s.projects.Has(app))
 	}
 }
+
+func trashSession(s *Server, body string) *httptest.ResponseRecorder {
+	w := httptest.NewRecorder()
+	s.handleTrash(w, httptest.NewRequest("POST", "/api/sessions/trash", strings.NewReader(body)))
+	return w
+}
+
+func TestTrashClosedSession(t *testing.T) {
+	s, root := testServer(t)
+	s.cfg.ProjectsFile = filepath.Join(t.TempDir(), "projects.json")
+	app := filepath.Join(root, "app")
+	dir := filepath.Join(s.claudeRoot, ClaudeDirName(app))
+	os.MkdirAll(filepath.Join(dir, "aaaa-1111"), 0o700) // Claude keeps tool output next to the transcript
+	os.WriteFile(filepath.Join(dir, "aaaa-1111.jsonl"), []byte(`{"type":"user","message":{"content":"ping"}}`+"\n"), 0o600)
+	os.WriteFile(filepath.Join(dir, "bbbb-2222.jsonl"), []byte(`{"type":"user","message":{"content":"lain"}}`+"\n"), 0o600)
+
+	if w := trashSession(s, `{"project":"`+app+`","agent":"claude","id":"aaaa-1111"}`); w.Code != http.StatusNoContent {
+		t.Fatalf("trash: %d %s", w.Code, w.Body)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "aaaa-1111.jsonl")); !os.IsNotExist(err) {
+		t.Error("transcript still listed")
+	}
+	trash := filepath.Join(filepath.Dir(s.cfg.ProjectsFile), "trash")
+	if m, _ := filepath.Glob(filepath.Join(trash, "*", "aaaa-1111.jsonl")); len(m) != 1 {
+		t.Errorf("transcript not moved to trash: %v", m)
+	}
+	if m, _ := filepath.Glob(filepath.Join(trash, "*", "aaaa-1111")); len(m) != 1 {
+		t.Errorf("tool-output folder not moved: %v", m)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "bbbb-2222.jsonl")); err != nil {
+		t.Error("other session touched")
+	}
+	for _, s2 := range s.listProjects().Projects[0].Sessions {
+		if s2.ID == "aaaa-1111" {
+			t.Error("trashed session still in list")
+		}
+	}
+}
+
+func TestTrashRefuses(t *testing.T) {
+	s, root := testServer(t)
+	s.cfg.ProjectsFile = filepath.Join(t.TempDir(), "projects.json")
+	app := filepath.Join(root, "app")
+	dir := filepath.Join(s.claudeRoot, ClaudeDirName(app))
+	os.MkdirAll(dir, 0o700)
+	os.WriteFile(filepath.Join(dir, "cccc-3333.jsonl"), []byte(`{"type":"user","message":{"content":"x"}}`+"\n"), 0o600)
+	if err := s.tm.Start("claude-cccc3333", app, "sleep 30", app, "claude", "cccc-3333"); err != nil {
+		t.Fatal(err)
+	}
+	for body, want := range map[string]int{
+		`{"project":"` + app + `","agent":"claude","id":"cccc-3333"}`: http.StatusConflict,   // still running
+		`{"project":"` + app + `","agent":"claude","id":"dddd-4444"}`: http.StatusNotFound,   // no such file
+		`{"project":"` + app + `","agent":"claude","id":"../x"}`:      http.StatusBadRequest, // bad id
+		`{"project":"/etc","agent":"claude","id":"cccc-3333"}`:        http.StatusBadRequest, // unregistered project
+		`{"project":"` + app + `","agent":"nope","id":"cccc-3333"}`:   http.StatusBadRequest,
+	} {
+		if w := trashSession(s, body); w.Code != want {
+			t.Errorf("%s: got %d want %d", body, w.Code, want)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(dir, "cccc-3333.jsonl")); err != nil {
+		t.Error("live session transcript was moved")
+	}
+}

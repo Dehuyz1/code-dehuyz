@@ -16,6 +16,7 @@ type Session struct {
 	Title string    `json:"title"`
 	Mtime time.Time `json:"mtime"`
 	Tmux  string    `json:"tmux"`
+	file  string    // transcript path on disk
 }
 
 var nonAlnum = regexp.MustCompile(`[^A-Za-z0-9]`)
@@ -77,7 +78,7 @@ func ReadClaude(claudeRoot, projectPath string) []Session {
 		if err != nil {
 			continue
 		}
-		s := Session{Agent: "claude", ID: strings.TrimSuffix(filepath.Base(f), ".jsonl"), Mtime: st.ModTime()}
+		s := Session{Agent: "claude", ID: strings.TrimSuffix(filepath.Base(f), ".jsonl"), Mtime: st.ModTime(), file: f}
 		scanLines(f, func(line []byte) bool {
 			var l struct {
 				Type    string
@@ -109,7 +110,7 @@ func ReadOmp(ompRoot string) map[string][]Session {
 			continue
 		}
 		var cwd, title, firstUser string
-		s := Session{Agent: "omp", Mtime: st.ModTime()}
+		s := Session{Agent: "omp", Mtime: st.ModTime(), file: f}
 		scanLines(f, func(line []byte) bool {
 			var l struct {
 				Type, Title, ID, Cwd string

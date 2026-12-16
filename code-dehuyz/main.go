@@ -123,6 +123,7 @@ func main() {
 	mux.HandleFunc("/login", auth.HandleLogin)
 	mux.HandleFunc("/api/projects", srv.handleProjects)
 	mux.HandleFunc("/api/sessions", srv.handleSessions)
+	mux.HandleFunc("/api/sessions/trash", srv.handleTrash)
 	mux.HandleFunc("/api/upload", srv.handleUpload)
 	mux.HandleFunc("/api/fs/list", srv.handleFsList)
 	mux.HandleFunc("/api/fs/download", srv.handleFsDownload)

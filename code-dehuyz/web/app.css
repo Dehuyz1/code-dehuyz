@@ -123,6 +123,10 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 .Agents button:hover { background: var(--accent-soft); }
 .Sessions { padding: 2px 0 4px 14px; }
 .Sess-row { display: flex; align-items: center; gap: 2px; }
+@media (hover: hover) {
+  .Sess-row > .Sess:not([data-live]) + .Icon { opacity: 0; }
+  .Sess-row:is(:hover, :focus-within) > .Sess + .Icon { opacity: 1; } /* same specificity (0,4,0) as the hide rule; later wins */
+}
 .Sess {
   flex: 1; min-width: 0; display: grid; grid-template-columns: 8px 1fr auto; gap: 0 8px; align-items: center;
   padding: 5px 8px; border-radius: var(--r); background: none; border: 1px solid transparent; cursor: pointer; text-align: left;

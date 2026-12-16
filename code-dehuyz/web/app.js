@@ -109,6 +109,14 @@ async function killSession(name) {
   } catch (e) { toast('Gagal menutup: ' + e.message); }
 }
 
+async function trashSession(project, s) {
+  try {
+    await api('/api/sessions/trash', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ project, agent: s.agent, id: s.id }) });
+    toast('Sesi dihapus dari daftar.');
+    refresh();
+  } catch (e) { toast('Gagal menghapus: ' + e.message); }
+}
+
 function findSession(pred) {
   for (const p of state.data?.projects || []) for (const s of p.sessions) if (pred(s)) return { p, s };
   return null;
@@ -315,6 +323,11 @@ function sessionRow(p, s) {
     if (!s.id) k.title = 'Belum ada chat: sesi ini hilang kalau ditutup';
     confirmable(k, 'sess:' + s.tmux, s.id ? 'yakin?' : 'buang?', () => killSession(s.tmux));
     row.append(k);
+  } else if (s.id) {
+    const d = iconBtn('trash', 'Hapus sesi ' + (s.title || ''));
+    d.title = 'Hapus dari daftar (dipindah ke folder sampah di VPS)';
+    confirmable(d, 'trash:' + s.agent + s.id, 'hapus?', () => trashSession(p.path, s));
+    row.append(d);
   }
   return row;
 }
