@@ -1,0 +1,5 @@
+{"type":"title","v":1,"title":"","updatedAt":"2026-11-23T14:37:16.187Z","pad":"   "}
+{"type":"session","version":3,"id":"01a208d6-fa1b-7187-938a-93771b22c208","timestamp":"2026-11-23T14:37:16.187Z","cwd":"/home/project"}
+{"type":"model_change","id":"07e84eba"}
+{"type":"message","id":"87b9f378","message":{"role":"assistant","content":[{"type":"text","text":"hi"}]}}
+{"type":"message","id":"87b9f379","message":{"role":"user","content":[{"type":"text","text":"ping"}],"attribution":"user"}}

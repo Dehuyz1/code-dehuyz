@@ -1,0 +1,2 @@
+{"type":"user","message":{"role":"user","content":[{"type":"tool_result","content":"x"}]}}
+{"type":"user","message":{"role":"user","content":[{"type":"image","source":{}},{"type":"text","text":"Tolong perbaiki bug login yang muncul di halaman dashboard admin setelah update versi terakhir kemarin malam"}]}}
