@@ -10,7 +10,7 @@ const state = { data: null, tmux: null, ws: null, retry: 0, collapsed: new Set(J
 const term = new Terminal({
   cursorBlink: true, fontSize: 14, scrollback: 10000, allowProposedApi: false,
   fontFamily: '"Cascadia Mono", "JetBrains Mono", Menlo, Consolas, monospace',
-  theme: { background: '#0d0b09', foreground: '#ece4d8', cursor: '#f5a524', selectionBackground: '#f5a52455' },
+  theme: { background: '#0a0a0a', foreground: '#ededed', cursor: '#ededed', selectionBackground: '#ffffff38' },
 });
 const fit = new FitAddon.FitAddon();
 term.loadAddon(fit);

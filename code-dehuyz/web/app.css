@@ -1,13 +1,13 @@
 :root {
-  --bg: #12100d;          /* terminal surround */
-  --panel: #1a1713;       /* sidebar / bars: second neutral layer */
-  --raise: #24201a;       /* rows, inputs */
-  --line: #3a332a;
-  --text: #ece4d8;
-  --muted: #a39686;       /* 6.9:1 on --panel */
-  --accent: #f5a524;
-  --accent-ink: #1a1206;
-  --accent-soft: #3a2a10;
+  --bg: #0a0a0a;          /* terminal surround */
+  --panel: #141414;       /* sidebar / bars: second neutral layer */
+  --raise: #1f1f1f;       /* rows, inputs */
+  --line: #2e2e2e;
+  --text: #ededed;
+  --muted: #a3a3a3;       /* 7.3:1 on --panel */
+  --accent: #ededed;       /* solid neutral: primary actions are white on black */
+  --accent-ink: #0a0a0a;
+  --accent-soft: #262626;
   --ok: #4ade80;
   --danger: #f87171;
   --side-w: 300px;
@@ -17,12 +17,12 @@
   background: var(--bg);
   accent-color: var(--accent);
   caret-color: var(--accent);
-  scrollbar-color: #4a4135 transparent;
+  scrollbar-color: #3a3a3a transparent;
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; overflow: hidden; }
 button, input, textarea { font: inherit; color: inherit; }
-::selection { background: #f5a52455; color: var(--text); }
+::selection { background: #ffffff38; color: var(--text); }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .Muted { color: var(--muted); }
 svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; flex: none; }
@@ -36,10 +36,10 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
   background: var(--raise); border: 1px solid var(--line); white-space: nowrap;
   transition: border-color .15s, background-color .15s;
 }
-.Btn:hover { border-color: #5a4f40; }
+.Btn:hover { border-color: #4a4a4a; }
 .Btn:disabled { opacity: .5; cursor: default; }
 .Btn-primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
-.Btn-primary:hover { background: #ffb53d; border-color: #ffb53d; }
+.Btn-primary:hover { background: #ffffff; border-color: #ffffff; }
 .Icon {
   display: inline-grid; place-items: center; width: 32px; height: 32px; flex: none; padding: 0;
   border-radius: var(--r); border: 1px solid transparent; background: none; cursor: pointer; color: var(--muted);
@@ -60,10 +60,10 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 .Top-dot[data-s="off"] { background: var(--danger); }
 .Top-menu { display: none; }
 
-.Term { position: relative; min-height: 0; padding: 6px 0 0 8px; background: #0d0b09; }
+.Term { position: relative; min-height: 0; padding: 6px 0 0 8px; background: #0a0a0a; }
 .Term .xterm { height: 100%; }
 .Term.drop { outline: 2px dashed var(--accent); outline-offset: -8px; }
-.Empty { position: absolute; inset: 0; z-index: 5; display: grid; place-content: center; gap: 2px; padding: 24px; text-align: center; background: #0d0b09; }
+.Empty { position: absolute; inset: 0; z-index: 5; display: grid; place-content: center; gap: 2px; padding: 24px; text-align: center; background: #0a0a0a; }
 .Empty[hidden] { display: none; }
 .Empty p { margin: 0; }
 
@@ -79,7 +79,7 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 }
 .Compose .Icon { width: 40px; height: 40px; }
 .Send { background: var(--accent); color: var(--accent-ink); }
-.Send:hover { background: #ffb53d; color: var(--accent-ink); }
+.Send:hover { background: #ffffff; color: var(--accent-ink); }
 
 /* Sidebar */
 .Drawer { background: var(--panel); border-right: 1px solid var(--line); min-height: 0; }
@@ -128,8 +128,8 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
   padding: 5px 8px; border-radius: var(--r); background: none; border: 1px solid transparent; cursor: pointer; text-align: left;
 }
 .Sess:hover { background: var(--raise); }
-.Sess[aria-current="true"] { background: var(--accent-soft); border-color: #6b4a14; }
-.Sess-dot { width: 8px; height: 8px; border-radius: 50%; border: 1px solid #5a4f40; }
+.Sess[aria-current="true"] { background: var(--accent-soft); border-color: #404040; }
+.Sess-dot { width: 8px; height: 8px; border-radius: 50%; border: 1px solid #4a4a4a; }
 .Sess[data-live] .Sess-dot { background: var(--ok); border-color: var(--ok); }
 .Sess-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .Sess-meta { grid-column: 2 / 4; font-size: 12px; color: var(--muted); }
@@ -144,7 +144,7 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 .Crumbs button { flex: none; padding: 2px 4px; border: 0; border-radius: 4px; background: none; color: var(--muted); cursor: pointer; }
 .Crumbs button:hover { color: var(--text); background: var(--raise); }
 .Crumbs button:last-child { color: var(--text); font-weight: 600; }
-.Crumbs span { color: #5a4f40; }
+.Crumbs span { color: #4a4a4a; }
 .Files { padding: 0 8px 16px; overflow-y: auto; min-height: 0; }
 .File {
   display: grid; grid-template-columns: 18px 1fr auto; gap: 0 10px; align-items: center; width: 100%;
