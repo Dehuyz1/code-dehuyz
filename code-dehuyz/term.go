@@ -22,6 +22,16 @@ func (s *Server) handleTerm(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "no such session", http.StatusNotFound)
 		return
 	}
+	// Take the revoke signal first, then re-check the cookie: a logout that lands between the
+	// middleware's check and here is then caught by one or the other.
+	var revoked <-chan struct{}
+	if s.auth != nil {
+		revoked = s.auth.Revoked()
+		if !s.auth.authed(r) {
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+	}
 	// Origin was checked against config above; behind Caddy the Host header is the public one anyway.
 	c, err := websocket.Accept(w, r, &websocket.AcceptOptions{InsecureSkipVerify: true})
 	if err != nil {
@@ -45,6 +55,16 @@ func (s *Server) handleTerm(w http.ResponseWriter, r *http.Request) {
 
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
+	if revoked != nil {
+		go func() {
+			select {
+			case <-revoked: // password changed or other browsers logged out
+				c.Close(websocket.StatusPolicyViolation, "logged out")
+				cancel()
+			case <-ctx.Done():
+			}
+		}()
+	}
 	go func() {
 		defer cancel()
 		buf := make([]byte, 32*1024)

@@ -22,8 +22,12 @@ const (
 )
 
 type Auth struct {
-	hash      []byte
-	secret    []byte
+	keyMu   sync.RWMutex // guards hash, secret, revoked; they change on password change / logout-others
+	hash    []byte
+	secret  []byte
+	revoked chan struct{} // closed when every issued cookie is invalidated
+	cfgPath string        // where hash and secret are persisted; "" = memory only
+
 	insecure  bool
 	failDelay time.Duration
 
@@ -35,6 +39,7 @@ func NewAuth(c *Config) *Auth {
 	return &Auth{
 		hash:      []byte(c.PasswordHash),
 		secret:    []byte(c.Secret),
+		revoked:   make(chan struct{}),
 		insecure:  c.Insecure,
 		failDelay: time.Second,
 		fails:     map[string][]time.Time{},
@@ -42,6 +47,8 @@ func NewAuth(c *Config) *Auth {
 }
 
 func (a *Auth) mac(exp string) string {
+	a.keyMu.RLock()
+	defer a.keyMu.RUnlock()
 	m := hmac.New(sha256.New, a.secret)
 	m.Write([]byte(exp))
 	return hex.EncodeToString(m.Sum(nil))
@@ -139,15 +146,26 @@ func (a *Auth) HandleLogin(w http.ResponseWriter, r *http.Request) {
 		renderLogin(w, http.StatusTooManyRequests, `<p class="err">Terlalu banyak percobaan. Coba lagi 15 menit lagi.</p>`)
 		return
 	}
-	if bcrypt.CompareHashAndPassword(a.hash, []byte(r.PostFormValue("password"))) != nil {
+	if !a.checkPassword(r.PostFormValue("password")) {
 		a.fail(ip, now)
 		time.Sleep(a.failDelay)
 		renderLogin(w, http.StatusUnauthorized, `<p class="err">Password salah.</p>`)
 		return
 	}
+	a.setCookie(w, now)
+	http.Redirect(w, r, "/", http.StatusSeeOther)
+}
+
+func (a *Auth) setCookie(w http.ResponseWriter, now time.Time) {
 	http.SetCookie(w, &http.Cookie{
 		Name: cookieName, Value: a.Sign(now.Add(cookieTTL)), Path: "/",
 		MaxAge: int(cookieTTL.Seconds()), HttpOnly: true, Secure: !a.insecure, SameSite: http.SameSiteStrictMode,
 	})
-	http.Redirect(w, r, "/", http.StatusSeeOther)
+}
+
+func (a *Auth) checkPassword(pw string) bool {
+	a.keyMu.RLock()
+	h := a.hash
+	a.keyMu.RUnlock()
+	return bcrypt.CompareHashAndPassword(h, []byte(pw)) == nil
 }

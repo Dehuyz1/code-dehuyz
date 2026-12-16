@@ -56,3 +56,34 @@ func TestTermUnknownSession(t *testing.T) {
 		t.Fatalf("code %d", w.Code)
 	}
 }
+
+// "Keluarkan browser lain" must also cut terminals that are already open.
+func TestTermClosedOnRevoke(t *testing.T) {
+	s, root := testServer(t)
+	s.cfg.Origin = "http://example.test"
+	s.auth = testAuth(t, false)
+	if err := s.tm.Start("claude-rev", root, "cat", root, "claude", "x"); err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(http.HandlerFunc(s.handleTerm))
+	defer srv.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	c, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(srv.URL, "http")+"/ws/term?tmux=claude-rev",
+		&websocket.DialOptions{HTTPHeader: http.Header{"Origin": {s.cfg.Origin}, "Cookie": {cookieName + "=" + s.auth.Sign(time.Now().Add(time.Hour))}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.CloseNow()
+	if err := s.auth.rotate(nil); err != nil {
+		t.Fatal(err)
+	}
+	for {
+		if _, _, err := c.Read(ctx); err != nil {
+			if websocket.CloseStatus(err) != websocket.StatusPolicyViolation {
+				t.Fatalf("want policy-violation close, got %v", err)
+			}
+			return
+		}
+	}
+}

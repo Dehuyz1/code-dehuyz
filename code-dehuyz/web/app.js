@@ -555,6 +555,72 @@ $('drawer-close').addEventListener('click', closeDrawer);
 drawer.addEventListener('click', (e) => { if (narrow.matches && !sheet.contains(e.target)) closeDrawer(); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && drawer.hasAttribute('aria-modal')) closeDrawer(); });
 
+// ---------- settings ----------
+const settings = $('settings');
+let sysTimer;
+function uptime(sec) {
+  const d = Math.floor(sec / 86400), h = Math.floor(sec % 86400 / 3600), m = Math.floor(sec % 3600 / 60);
+  return d ? `${d} hari ${h} jam` : h ? `${h} jam ${m} menit` : `${m} menit`;
+}
+function meter(id, pct, text) {
+  const bar = $(id + '-bar');
+  bar.style.width = Math.min(100, pct).toFixed(1) + '%';
+  bar.dataset.level = pct >= 90 ? 'high' : pct >= 70 ? 'warn' : '';
+  $(id).textContent = text;
+}
+async function loadSystem() {
+  try {
+    const r = await api('/api/system');
+    $('sys-host').textContent = r.host;
+    meter('sys-cpu', r.cpu, `${Math.round(r.cpu)}% · ${r.cores} core`);
+    meter('sys-mem', r.mem_used / r.mem_total * 100, `${size(r.mem_used)} / ${size(r.mem_total)}`);
+    meter('sys-disk', r.disk_used / r.disk_total * 100, `${size(r.disk_used)} / ${size(r.disk_total)}`);
+    $('sys-line').textContent = `Load ${r.load.map((x) => x.toFixed(2)).join(' · ')}  ·  nyala ${uptime(r.uptime)}  ·  ${r.sessions} sesi aktif`;
+  } catch (e) { if (e.message !== 'login') $('sys-line').textContent = 'Gagal membaca kondisi VPS: ' + e.message; }
+}
+$('open-settings').onclick = () => {
+  closeDrawer();
+  $('pw-err').textContent = '';
+  settings.showModal();
+  loadSystem();
+  clearInterval(sysTimer);
+  sysTimer = setInterval(() => document.visibilityState === 'visible' && loadSystem(), 3000);
+};
+$('settings-close').onclick = () => settings.close();
+settings.addEventListener('close', () => { clearInterval(sysTimer); $('pw-form').reset(); });
+settings.addEventListener('click', (e) => { if (e.target === settings) settings.close(); });
+
+$('pw-form').onsubmit = async (e) => {
+  e.preventDefault();
+  const err = $('pw-err');
+  if ($('pw-new').value !== $('pw-new2').value) { err.textContent = 'Password baru dan ulangannya tidak sama.'; return; }
+  err.textContent = '';
+  $('pw-save').disabled = true;
+  try {
+    await api('/api/account/password', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ old: $('pw-old').value, new: $('pw-new').value }) });
+    $('pw-form').reset();
+    toast('Password diganti. Browser lain sudah dikeluarkan.');
+  } catch (e2) { err.textContent = e2.message; }
+  $('pw-save').disabled = false;
+};
+
+const outBtn = $('logout-others');
+outBtn.onclick = async () => {
+  if (!('armed' in outBtn.dataset)) {
+    outBtn.dataset.armed = '';
+    outBtn.textContent = 'Yakin? Klik sekali lagi';
+    setTimeout(() => { delete outBtn.dataset.armed; outBtn.textContent = 'Keluarkan browser lain'; }, 3000);
+    return;
+  }
+  delete outBtn.dataset.armed;
+  outBtn.textContent = 'Keluarkan browser lain';
+  try {
+    await api('/api/account/logout-others', { method: 'POST' });
+    toast('Browser lain sudah dikeluarkan.');
+  } catch (e) { toast('Gagal: ' + e.message); }
+};
+
 // ---------- misc ----------
 let toastTimer;
 function toast(msg) {

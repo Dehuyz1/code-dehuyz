@@ -92,6 +92,7 @@ func main() {
 		log.Fatal(err)
 	}
 	auth := NewAuth(cfg)
+	auth.cfgPath = *cfgPath
 	conf := filepath.Join(os.TempDir(), "code-dehuyz-tmux.conf")
 	if err := os.WriteFile(conf, tmuxConf, 0o644); err != nil {
 		log.Fatal(err)
@@ -99,6 +100,7 @@ func main() {
 	home, _ := os.UserHomeDir()
 	srv := &Server{
 		cfg:        cfg,
+		auth:       auth,
 		tm:         &Tmux{Socket: "codedeck", Conf: conf},
 		projects:   LoadProjectStore(cfg.ProjectsFile),
 		claudeRoot: filepath.Join(home, ".claude", "projects"),
@@ -127,6 +129,8 @@ func main() {
 	mux.HandleFunc("/api/fs/mkdir", srv.handleFsMkdir)
 	mux.HandleFunc("/api/fs/upload", srv.handleFsUpload)
 	mux.HandleFunc("/ws/term", srv.handleTerm)
+	mux.HandleFunc("/api/account/", auth.HandleAccount)
+	mux.HandleFunc("/api/system", srv.handleSystem)
 	log.Printf("listening on %s", cfg.Listen)
 	log.Fatal(http.ListenAndServe(cfg.Listen, auth.Middleware(mux)))
 }
