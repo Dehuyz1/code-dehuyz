@@ -1,0 +1,13 @@
+
+# code.dehuyz web terminal (127.0.0.1:8160, code-dehuyz.service). Cloudflare Origin cert, no ACME -> not in CT logs.
+code.dehuyz.com {
+	tls /etc/caddy/certs/code.pem /etc/caddy/certs/code.key
+	request_body {
+		max_size 25MB
+	}
+	reverse_proxy 127.0.0.1:8160 {
+		# overwrite with the IP Caddy resolved (trusted only from Cloudflare ranges) so it cannot be forged
+		header_up CF-Connecting-IP {client_ip}
+		header_up X-Forwarded-For {client_ip}
+	}
+}

@@ -1,0 +1,16 @@
+[Unit]
+Description=code.dehuyz web terminal (Claude Code / omp sessions)
+After=network.target
+
+[Service]
+ExecStart=/opt/code-dehuyz/code-dehuyz -config /etc/code-dehuyz/config.json
+User=root
+Environment=HOME=/root
+WorkingDirectory=/root
+Restart=always
+RestartSec=2
+# tmux sessions (the agents) must survive a restart of this service: only kill the main process
+KillMode=process
+
+[Install]
+WantedBy=multi-user.target
