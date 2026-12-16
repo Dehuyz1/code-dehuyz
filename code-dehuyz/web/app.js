@@ -151,6 +151,17 @@ $('term').addEventListener('paste', (e) => {
   e.stopPropagation();
   pasteImagesToTerm(files);
 }, true);
+// A finger drag sends no wheel events, so tmux (mouse on) never scrolled on phones; turn drags into wheels.
+let touchY = null;
+$('term').addEventListener('touchstart', (e) => { touchY = e.touches.length === 1 ? e.touches[0].clientY : null; }, { passive: true });
+$('term').addEventListener('touchmove', (e) => {
+  if (touchY === null) return;
+  const t = e.touches[0];
+  term.element.querySelector('.xterm-screen').dispatchEvent(new WheelEvent('wheel', {
+    deltaY: touchY - t.clientY, deltaMode: WheelEvent.DOM_DELTA_PIXEL, clientX: t.clientX, clientY: t.clientY, bubbles: true, cancelable: true,
+  }));
+  touchY = t.clientY;
+}, { passive: true });
 $('term').addEventListener('dragover', (e) => { e.preventDefault(); $('term').classList.add('drop'); });
 $('term').addEventListener('dragleave', () => $('term').classList.remove('drop'));
 $('term').addEventListener('drop', (e) => {
