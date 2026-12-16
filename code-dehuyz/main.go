@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"crypto/rand"
+	"crypto/sha256"
 	"embed"
 	"encoding/hex"
 	"flag"
@@ -12,6 +13,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 
@@ -20,6 +22,40 @@ import (
 
 //go:embed web
 var webFiles embed.FS
+
+var assetRef = regexp.MustCompile(`(href|src)="/([^"?]+\.(?:css|js))"`)
+
+// versionAssets appends ?v=<content hash> to local .css/.js references, because Cloudflare
+// overrides our Cache-Control on those files with a 4h browser TTL.
+func versionAssets(fsys fs.FS, html []byte) []byte {
+	return assetRef.ReplaceAllFunc(html, func(m []byte) []byte {
+		sm := assetRef.FindSubmatch(m)
+		data, err := fs.ReadFile(fsys, string(sm[2]))
+		if err != nil {
+			return m
+		}
+		sum := sha256.Sum256(data)
+		return []byte(fmt.Sprintf(`%s="/%s?v=%x"`, sm[1], sm[2], sum[:5]))
+	})
+}
+
+// staticHandler serves the embedded UI; "/" gets index.html with versioned asset URLs.
+func staticHandler(webFS fs.FS) http.Handler {
+	index, err := fs.ReadFile(webFS, "index.html")
+	if err != nil {
+		log.Fatal(err)
+	}
+	index = versionAssets(webFS, index)
+	files := http.FileServerFS(webFS)
+	return noCache(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/" {
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			w.Write(index)
+			return
+		}
+		files.ServeHTTP(w, r)
+	}))
+}
 
 // noCache makes browsers revalidate the small embedded UI after each deploy.
 func noCache(h http.Handler) http.Handler {
@@ -79,8 +115,9 @@ func main() {
 	if loginHTML, err = fs.ReadFile(webFS, "login.html"); err != nil {
 		log.Fatal(err)
 	}
+	loginHTML = versionAssets(webFS, loginHTML)
 	mux := http.NewServeMux()
-	mux.Handle("/", noCache(http.FileServerFS(webFS)))
+	mux.Handle("/", staticHandler(webFS))
 	mux.HandleFunc("/login", auth.HandleLogin)
 	mux.HandleFunc("/api/projects", srv.handleProjects)
 	mux.HandleFunc("/api/sessions", srv.handleSessions)
