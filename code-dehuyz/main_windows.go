@@ -125,7 +125,8 @@ func loadLocalConfig() (*Config, string, error) {
 			PasteDir:     filepath.Join(os.TempDir(), appName+"-paste"),
 			PasswordHash: string(h), Secret: hex.EncodeToString(b),
 			Agents: []Agent{
-				{Name: "claude", New: "claude", Resume: "claude --resume {id}", Sessions: "claude"},
+				// user's choice (2026-12-17): local Claude always skips permission prompts
+				{Name: "claude", New: "claude --dangerously-skip-permissions", Resume: "claude --dangerously-skip-permissions --resume {id}", Sessions: "claude"},
 				{Name: "omp", New: "omp", Resume: "omp --resume {id}", Sessions: "omp"},
 			},
 		}
