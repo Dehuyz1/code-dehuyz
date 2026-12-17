@@ -184,3 +184,17 @@ func TestShortTitleSkipsChatHeader(t *testing.T) {
 		}
 	}
 }
+
+func TestReadAgyRename(t *testing.T) {
+	root := t.TempDir()
+	os.MkdirAll(filepath.Join(root, "conversations"), 0o700)
+	os.WriteFile(filepath.Join(root, "conversations", "aaaa-1111.db"), []byte("x"), 0o600)
+	os.WriteFile(filepath.Join(root, "history.jsonl"), []byte(""+
+		`{"display":"/rename engine","workspace":"/p","conversationId":"aaaa-1111","type":"slash_command"}`+"\n"+
+		`{"display":"ping","workspace":"/p","conversationId":"aaaa-1111"}`+"\n"+
+		`{"display":"/rename   engine2 ","workspace":"/p","conversationId":"aaaa-1111","type":"slash_command"}`+"\n"+
+		`{"display":"/rename","workspace":"/p","conversationId":"aaaa-1111","type":"slash_command"}`+"\n"), 0o600)
+	if s := ReadAgy(root)["/p"]; len(s) != 1 || s[0].Title != "engine2" {
+		t.Fatalf("got %+v, want the last /rename with a name", s)
+	}
+}

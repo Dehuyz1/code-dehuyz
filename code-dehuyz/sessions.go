@@ -198,14 +198,14 @@ func ReadOmp(ompRoot string) map[string][]Session {
 
 // ReadAgy returns Antigravity CLI conversations grouped by working directory. agy keeps each
 // conversation in conversations/<id>.db (SQLite); its prompt log history.jsonl links ids to
-// folders and first prompts, so no SQLite reader is needed. A missing .db means deleted/trashed.
+// folders, first prompts and /rename commands, so no SQLite reader is needed. A missing .db means deleted/trashed.
 func ReadAgy(root string) map[string][]Session {
 	f, err := os.Open(filepath.Join(root, "history.jsonl"))
 	if err != nil {
 		return nil
 	}
 	defer f.Close()
-	type conv struct{ cwd, first string }
+	type conv struct{ cwd, first, title string }
 	convs := map[string]*conv{}
 	// shortcut: the whole prompt log is parsed on every refresh (a few KB per hundred prompts); cache by offset like scanNew if it grows to MBs.
 	sc := bufio.NewScanner(f)
@@ -222,8 +222,12 @@ func ReadAgy(root string) map[string][]Session {
 			c = &conv{cwd: l.Workspace}
 			convs[l.ConversationID] = c
 		}
-		if c.first == "" && l.Type != "slash_command" {
-			c.first = l.Display
+		if l.Type != "slash_command" {
+			if c.first == "" {
+				c.first = l.Display
+			}
+		} else if name, ok := strings.CutPrefix(l.Display, "/rename "); ok && strings.TrimSpace(name) != "" {
+			c.title = name // later renames win
 		}
 	}
 	out := map[string][]Session{}
@@ -233,7 +237,11 @@ func ReadAgy(root string) map[string][]Session {
 		if err != nil {
 			continue
 		}
-		out[c.cwd] = append(out[c.cwd], Session{Agent: "agy", ID: id, Title: shortTitle(c.first), Mtime: st.ModTime(), file: db})
+		title := c.title
+		if strings.TrimSpace(title) == "" {
+			title = c.first
+		}
+		out[c.cwd] = append(out[c.cwd], Session{Agent: "agy", ID: id, Title: shortTitle(title), Mtime: st.ModTime(), file: db})
 	}
 	return out
 }
