@@ -2,11 +2,14 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -36,21 +39,53 @@ func shortTitle(s string) string {
 	return s
 }
 
-// scanLines calls fn for each JSON line of a file (first 200 lines) until fn returns true.
-func scanLines(path string, fn func(line []byte) bool) {
+// Transcripts are append-only, so each file is parsed once and then only from where the
+// previous refresh stopped: a /rename can land anywhere in a long chat and must still show.
+type transcriptMeta struct{ ID, Cwd, First, Title string }
+
+type scanState struct {
+	off  int64 // bytes of complete lines already parsed
+	meta transcriptMeta
+}
+
+// shortcut: entries of deleted transcripts stay in memory (a few dozen bytes each) until restart.
+var scanCache = struct {
+	sync.Mutex
+	m map[string]*scanState
+}{m: map[string]*scanState{}}
+
+// scanNew passes each complete line added since the last call to fn and returns the updated meta.
+func scanNew(path string, size int64, fn func(line []byte, m *transcriptMeta)) transcriptMeta {
+	scanCache.Lock()
+	defer scanCache.Unlock()
+	st := scanCache.m[path]
+	if st == nil || size < st.off { // new, or rewritten shorter
+		st = &scanState{}
+		scanCache.m[path] = st
+	}
+	if size == st.off {
+		return st.meta
+	}
 	f, err := os.Open(path)
 	if err != nil {
-		return
+		return st.meta
 	}
 	defer f.Close()
-	sc := bufio.NewScanner(f)
-	sc.Buffer(make([]byte, 64*1024), 10*1024*1024)
-	for i := 0; i < 200 && sc.Scan(); i++ {
-		if fn(sc.Bytes()) {
-			return
+	if _, err := f.Seek(st.off, io.SeekStart); err != nil {
+		return st.meta
+	}
+	r := bufio.NewReaderSize(f, 256*1024)
+	for {
+		line, err := r.ReadBytes('\n')
+		if err != nil { // EOF, or a line still being written: picked up next time
+			return st.meta
 		}
+		st.off += int64(len(line))
+		fn(line, &st.meta)
 	}
 }
+
+func hasType(line []byte, typ string) bool { return bytes.Contains(line, []byte(`"type":"`+typ+`"`)) }
 
 // messageText extracts plain text from a string or [{type:"text",text:...}] content.
 func messageText(raw json.RawMessage) string {
@@ -79,22 +114,33 @@ func ReadClaude(claudeRoot, projectPath string) []Session {
 			continue
 		}
 		s := Session{Agent: "claude", ID: strings.TrimSuffix(filepath.Base(f), ".jsonl"), Mtime: st.ModTime(), file: f}
-		scanLines(f, func(line []byte) bool {
+		m := scanNew(f, st.Size(), func(line []byte, m *transcriptMeta) {
+			if hasType(line, "custom-title") { // written by /rename; the last one wins
+				var l struct{ Type, CustomTitle string }
+				if json.Unmarshal(line, &l) == nil && l.Type == "custom-title" && l.CustomTitle != "" {
+					m.Title = l.CustomTitle
+				}
+				return
+			}
+			if m.First != "" || !hasType(line, "user") {
+				return
+			}
 			var l struct {
 				Type    string
 				IsMeta  bool
 				Message struct{ Content json.RawMessage }
 			}
 			if json.Unmarshal(line, &l) != nil || l.Type != "user" || l.IsMeta {
-				return false
+				return
 			}
-			t := strings.TrimSpace(messageText(l.Message.Content))
-			if t == "" || strings.HasPrefix(t, "<") {
-				return false
+			if t := strings.TrimSpace(messageText(l.Message.Content)); t != "" && !strings.HasPrefix(t, "<") {
+				m.First = t
 			}
-			s.Title = shortTitle(t)
-			return true
 		})
+		s.Title = shortTitle(m.Title)
+		if s.Title == "" {
+			s.Title = shortTitle(m.First)
+		}
 		out = append(out, s)
 	}
 	return out
@@ -109,9 +155,12 @@ func ReadOmp(ompRoot string) map[string][]Session {
 		if err != nil {
 			continue
 		}
-		var cwd, title, firstUser string
 		s := Session{Agent: "omp", Mtime: st.ModTime(), file: f}
-		scanLines(f, func(line []byte) bool {
+		m := scanNew(f, st.Size(), func(line []byte, m *transcriptMeta) {
+			isMsg := hasType(line, "message")
+			if !hasType(line, "title") && !hasType(line, "session") && !(isMsg && m.First == "") {
+				return
+			}
 			var l struct {
 				Type, Title, ID, Cwd string
 				Message              struct {
@@ -120,25 +169,25 @@ func ReadOmp(ompRoot string) map[string][]Session {
 				}
 			}
 			if json.Unmarshal(line, &l) != nil {
-				return false
+				return
 			}
 			switch {
-			case l.Type == "title":
-				title = l.Title
+			case l.Type == "title" && l.Title != "": // later titles (renames) win
+				m.Title = l.Title
 			case l.Type == "session":
-				s.ID, cwd = l.ID, l.Cwd
-			case l.Type == "message" && l.Message.Role == "user" && firstUser == "":
-				firstUser = messageText(l.Message.Content)
+				m.ID, m.Cwd = l.ID, l.Cwd
+			case l.Type == "message" && l.Message.Role == "user" && m.First == "":
+				m.First = messageText(l.Message.Content)
 			}
-			return cwd != "" && (title != "" || firstUser != "")
 		})
-		if cwd == "" || s.ID == "" {
+		if m.Cwd == "" || m.ID == "" {
 			continue
 		}
-		s.Title = shortTitle(title)
+		s.ID, s.Title = m.ID, shortTitle(m.Title)
 		if s.Title == "" {
-			s.Title = shortTitle(firstUser)
+			s.Title = shortTitle(m.First)
 		}
+		cwd := m.Cwd
 		out[cwd] = append(out[cwd], s)
 	}
 	return out

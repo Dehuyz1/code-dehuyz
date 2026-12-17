@@ -1,6 +1,8 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"reflect"
 	"testing"
 	"unicode/utf8"
@@ -72,5 +74,72 @@ func TestOmpGroupsByCwd(t *testing.T) {
 	}
 	if len(m) != 2 {
 		t.Fatalf("broken file must be skipped, got keys %v", reflect.ValueOf(m).MapKeys())
+	}
+}
+
+func appendLines(t *testing.T, path string, lines ...string) {
+	t.Helper()
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	for _, l := range lines {
+		f.WriteString(l + "\n")
+	}
+}
+
+// /rename writes {"type":"custom-title"} wherever the chat is, often far past the first lines.
+func TestClaudeRenameAnywhere(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, ClaudeDirName("/p"))
+	os.MkdirAll(dir, 0o700)
+	f := filepath.Join(dir, "dddd4444-0000-0000-0000-000000000004.jsonl")
+	appendLines(t, f, `{"type":"user","message":{"content":"ping"}}`)
+	for i := 0; i < 300; i++ {
+		appendLines(t, f, `{"type":"assistant","message":{"content":"pong \"type\":\"custom-title\""}}`)
+	}
+	title := func() string {
+		s := ReadClaude(root, "/p")
+		if len(s) != 1 {
+			t.Fatalf("sessions %+v", s)
+		}
+		return s[0].Title
+	}
+	if got := title(); got != "ping" {
+		t.Fatalf("before rename: %q", got)
+	}
+	appendLines(t, f, `{"type":"custom-title","customTitle":"rea","sessionId":"x"}`)
+	if got := title(); got != "rea" {
+		t.Fatalf("after rename: %q", got)
+	}
+	appendLines(t, f, `{"type":"custom-title","customTitle":"engine","sessionId":"x"}`, `{"type":"user","message":{"content":"lagi"}}`)
+	if got := title(); got != "engine" {
+		t.Fatalf("after second rename: %q", got)
+	}
+	// a line still being written (no newline yet) waits until it is complete
+	h, _ := os.OpenFile(f, os.O_APPEND|os.O_WRONLY, 0)
+	h.WriteString(`{"type":"custom-title","customTitle":"belum"}`)
+	if got := title(); got != "engine" {
+		t.Fatalf("partial line read: %q", got)
+	}
+	h.WriteString("\n")
+	h.Close()
+	if got := title(); got != "belum" {
+		t.Fatalf("completed line: %q", got)
+	}
+}
+
+func TestOmpLaterTitleWins(t *testing.T) {
+	root := t.TempDir()
+	os.MkdirAll(filepath.Join(root, "s"), 0o700)
+	f := filepath.Join(root, "s", "a.jsonl")
+	appendLines(t, f, `{"type":"session","id":"o1","cwd":"/p"}`, `{"type":"title","title":"lama"}`, `{"type":"message","message":{"role":"user","content":"hai"}}`)
+	for i := 0; i < 300; i++ {
+		appendLines(t, f, `{"type":"message","message":{"role":"assistant","content":"x"}}`)
+	}
+	appendLines(t, f, `{"type":"title","title":"baru"}`)
+	if s := ReadOmp(root)["/p"]; len(s) != 1 || s[0].Title != "baru" || s[0].ID != "o1" {
+		t.Fatalf("omp: %+v", s)
 	}
 }
