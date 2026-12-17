@@ -101,9 +101,9 @@ async function refresh() {
   try { state.data = await api('/api/projects'); render(); } catch (e) { if (e.message !== 'login') setStatus('off'); }
 }
 
-async function openSession(project, agent, id, label) {
+async function openSession(project, agent, id, label, flags = []) {
   try {
-    const r = await api('/api/sessions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ project, agent, id }) });
+    const r = await api('/api/sessions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ project, agent, id, flags }) });
     attach(r.tmux, label);
     refresh();
   } catch (e) { toast('Gagal membuka sesi: ' + e.message); }
@@ -358,6 +358,7 @@ function render() {
     for (const a of d.agents) {
       agents.append(el('button', { type: 'button', textContent: '+ ' + a, onclick: () => { state.addOpen.delete(p.path); openSession(p.path, a, '', `${p.name} · ${a} · baru`); } }));
     }
+    agents.append(el('button', { type: 'button', className: 'Agents-opts', textContent: 'opsi…', title: 'Sesi baru dengan flag tambahan, mis. --chrome', onclick: () => openOpts(p) }));
     li.append(agents);
 
     const list = el('ul', { className: 'Sessions' });
@@ -631,6 +632,42 @@ $('drawer-close').addEventListener('click', closeDrawer);
 // composedPath, not sheet.contains(target): sidebar buttons re-render and detach their target before this runs
 drawer.addEventListener('click', (e) => { if (narrow.matches && !e.composedPath().includes(sheet)) closeDrawer(); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && drawer.hasAttribute('aria-modal')) closeDrawer(); });
+
+// ---------- new session with extra flags (e.g. claude --chrome) ----------
+const opts = $('opts');
+const validFlag = /^[A-Za-z0-9_./:=+-]{1,100}$/; // same rule as the server
+const optsAgent = () => opts.querySelector('input[name="opts-agent"]:checked')?.value;
+function optsPresets() {
+  const flags = state.data?.agentFlags?.[optsAgent()] || [];
+  $('opts-presets').replaceChildren(...flags.map((f) => el('label', {}, el('input', { type: 'checkbox', value: f }), el('code', { textContent: f }))));
+  $('opts-preset-set').hidden = !flags.length;
+}
+function openOpts(p) {
+  state.optsProject = p;
+  $('opts-proj').textContent = p.path;
+  $('opts-err').textContent = '';
+  const radios = state.data.agents.map((a, i) => {
+    const r = el('input', { type: 'radio', name: 'opts-agent', value: a, checked: i === 0 });
+    r.onchange = optsPresets;
+    return el('label', {}, r, document.createTextNode(a));
+  });
+  $('opts-agents').replaceChildren(...radios);
+  optsPresets();
+  opts.showModal();
+}
+function optsGo() {
+  const extra = $('opts-extra').value.trim().split(/\s+/).filter(Boolean);
+  const bad = extra.find((f) => !validFlag.test(f));
+  if (bad) { $('opts-err').textContent = `"${bad}" tidak diizinkan: hanya huruf, angka dan _ . / : = + -`; return; }
+  const flags = [...$('opts-presets').querySelectorAll('input:checked')].map((c) => c.value).concat(extra);
+  const p = state.optsProject, a = optsAgent();
+  opts.close();
+  state.addOpen.delete(p.path);
+  openSession(p.path, a, '', `${p.name} · ${a} · baru`, flags);
+}
+$('opts-go').onclick = optsGo;
+$('opts-extra').oninput = () => { $('opts-err').textContent = ''; };
+onEnter($('opts-extra'), optsGo);
 
 // ---------- trash bin ----------
 const trashBin = $('trash-bin');

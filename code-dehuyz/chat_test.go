@@ -14,16 +14,20 @@ import (
 
 // fakeMux records what Send typed into each session.
 type fakeMux struct {
-	live []Live
-	sent map[string]string
+	live    []Live
+	sent    map[string]string
+	started []string // commands passed to Start
 }
 
-func (f *fakeMux) List() ([]Live, error)               { return f.live, nil }
-func (f *fakeMux) Start(_, _, _, _, _, _ string) error { return errors.New("not in fake") }
-func (f *fakeMux) SetSID(_, _ string) error            { return nil }
-func (f *fakeMux) Kill(_ string) error                 { return nil }
-func (f *fakeMux) Attach(_ string) (Pane, error)       { return nil, errors.New("not in fake") }
-func (f *fakeMux) Send(name, text string) error        { f.sent[name] += text; return nil }
+func (f *fakeMux) List() ([]Live, error) { return f.live, nil }
+func (f *fakeMux) Start(_, _, cmd, _, _, _ string) error {
+	f.started = append(f.started, cmd)
+	return nil
+}
+func (f *fakeMux) SetSID(_, _ string) error      { return nil }
+func (f *fakeMux) Kill(_ string) error           { return nil }
+func (f *fakeMux) Attach(_ string) (Pane, error) { return nil, errors.New("not in fake") }
+func (f *fakeMux) Send(name, text string) error  { f.sent[name] += text; return nil }
 
 func chatServer(t *testing.T) (*fakeMux, http.Handler) {
 	app := filepath.Join(t.TempDir(), "app")

@@ -28,9 +28,10 @@ type projectJSON struct {
 }
 
 type projectsJSON struct {
-	Agents   []string      `json:"agents"`
-	Home     string        `json:"home"` // where the folder picker starts
-	Projects []projectJSON `json:"projects"`
+	Agents     []string            `json:"agents"`
+	AgentFlags map[string][]string `json:"agentFlags"`
+	Home       string              `json:"home"` // where the folder picker starts
+	Projects   []projectJSON       `json:"projects"`
 }
 
 func writeJSON(w http.ResponseWriter, v any) {
@@ -70,9 +71,10 @@ func (s *Server) readSessions(path string, grouped map[string][]Session) []Sessi
 func (s *Server) listProjects() projectsJSON {
 	live, _ := s.tm.List()
 	grouped := s.grouped()
-	res := projectsJSON{Home: s.cfg.ProjectsRoot, Projects: []projectJSON{}}
+	res := projectsJSON{Home: s.cfg.ProjectsRoot, Projects: []projectJSON{}, AgentFlags: map[string][]string{}}
 	for _, a := range s.cfg.Agents {
 		res.Agents = append(res.Agents, a.Name)
+		res.AgentFlags[a.Name] = a.Flags
 	}
 	for _, path := range s.projects.List() {
 		p := projectJSON{Name: filepath.Base(path), Path: path, Sessions: []Session{}}
@@ -159,6 +161,12 @@ func (s *Server) handleProjects(w http.ResponseWriter, r *http.Request) {
 // session ids are interpolated into a shell command: keep them strictly alphanumeric + dash.
 var validID = regexp.MustCompile(`^[A-Za-z0-9-]{1,80}$`)
 
+// Extra flags are appended to the agent command (bash -lc / pwsh -Command): no quotes, spaces,
+// $ ; & | ` @ , or other characters either shell would treat specially.
+var validFlag = regexp.MustCompile(`^[A-Za-z0-9_./:=+-]{1,100}$`)
+
+const maxFlags = 12
+
 func (s *Server) liveByName(name string) *Live {
 	live, _ := s.tm.List()
 	for i := range live {
@@ -184,10 +192,23 @@ func (s *Server) handleSessions(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var req struct{ Project, Agent, ID string }
+	var req struct {
+		Project, Agent, ID string
+		Flags              []string
+	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&req); err != nil {
 		http.Error(w, "bad json", http.StatusBadRequest)
 		return
+	}
+	if len(req.Flags) > maxFlags {
+		http.Error(w, "terlalu banyak flag", http.StatusBadRequest)
+		return
+	}
+	for _, f := range req.Flags {
+		if !validFlag.MatchString(f) {
+			http.Error(w, "flag tidak diizinkan: "+f+" (hanya huruf, angka dan _ . / : = + -)", http.StatusBadRequest)
+			return
+		}
 	}
 	agent := s.cfg.Agent(req.Agent)
 	if agent == nil || !s.projects.Has(req.Project) || (req.ID != "" && !validID.MatchString(req.ID)) {
@@ -212,6 +233,9 @@ func (s *Server) handleSessions(w http.ResponseWriter, r *http.Request) {
 	cmd := agent.New
 	if req.ID != "" {
 		cmd = strings.ReplaceAll(agent.Resume, "{id}", req.ID)
+	}
+	if len(req.Flags) > 0 {
+		cmd += " " + strings.Join(req.Flags, " ")
 	}
 	if err := s.tm.Start(name, req.Project, cmd, req.Project, req.Agent, req.ID); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)

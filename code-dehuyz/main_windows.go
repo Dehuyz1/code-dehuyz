@@ -137,7 +137,7 @@ func loadLocalConfig() (*Config, string, error) {
 			PasswordHash: string(h), Secret: hex.EncodeToString(b),
 			Agents: []Agent{
 				// user's choice (2026-12-17): local Claude always skips permission prompts
-				{Name: "claude", New: "claude --dangerously-skip-permissions", Resume: "claude --dangerously-skip-permissions --resume {id}", Sessions: "claude"},
+				{Name: "claude", New: "claude --dangerously-skip-permissions", Resume: "claude --dangerously-skip-permissions --resume {id}", Sessions: "claude", Flags: []string{"--chrome"}},
 				{Name: "omp", New: "omp", Resume: "omp --resume {id}", Sessions: "omp"},
 				{Name: "agy", New: "agy --dangerously-skip-permissions", Resume: "agy --dangerously-skip-permissions --conversation {id}", Sessions: "agy"},
 			},

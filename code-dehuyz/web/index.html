@@ -143,6 +143,33 @@
   </form>
 </dialog>
 
+<dialog class="Picker Opts" id="opts" aria-labelledby="opts-title">
+  <form method="dialog" class="Picker-body" id="opts-form">
+    <header class="Picker-head">
+      <h2 id="opts-title">Sesi baru dengan opsi</h2>
+      <button class="Icon" value="cancel" formnovalidate aria-label="Tutup"><svg><use href="#i-x"/></svg></button>
+    </header>
+    <p class="Muted Opts-proj" id="opts-proj"></p>
+    <fieldset class="Field Opts-set">
+      <legend>Agent</legend>
+      <div class="Opts-row" id="opts-agents"></div>
+    </fieldset>
+    <fieldset class="Field Opts-set" id="opts-preset-set">
+      <legend>Flag</legend>
+      <div class="Opts-row" id="opts-presets"></div>
+    </fieldset>
+    <label class="Field">
+      <span>Flag lain <span class="Muted">(dipisah spasi)</span></span>
+      <input id="opts-extra" autocomplete="off" spellcheck="false" placeholder="--model opus">
+    </label>
+    <p class="Picker-err" id="opts-err" role="alert"></p>
+    <footer class="Picker-foot">
+      <button class="Btn" value="cancel" formnovalidate>Batal</button>
+      <button type="button" class="Btn Btn-primary" id="opts-go">Mulai sesi</button>
+    </footer>
+  </form>
+</dialog>
+
 <dialog class="Picker Settings" id="trash-bin" aria-labelledby="trash-title">
   <div class="Picker-body">
     <header class="Picker-head">

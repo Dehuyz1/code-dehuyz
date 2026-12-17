@@ -7,10 +7,11 @@ import (
 )
 
 type Agent struct {
-	Name     string `json:"name"`
-	New      string `json:"new"`
-	Resume   string `json:"resume"`
-	Sessions string `json:"sessions"`
+	Name     string   `json:"name"`
+	New      string   `json:"new"`
+	Resume   string   `json:"resume"`
+	Sessions string   `json:"sessions"`
+	Flags    []string `json:"flags,omitempty"` // offered as checkboxes in the "opsi…" dialog, e.g. --chrome
 }
 
 type Config struct {
