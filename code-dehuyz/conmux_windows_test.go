@@ -126,6 +126,27 @@ func TestConMuxAgentExits(t *testing.T) {
 	t.Fatal("session still listed after its agent exited")
 }
 
+// The server may be started from another tool's shell (a Claude Code session sets NO_COLOR and
+// CLAUDECODE); agents must get the user's normal environment instead.
+func TestConMuxFreshEnv(t *testing.T) {
+	t.Setenv("NO_COLOR", "1")
+	t.Setenv("CLAUDECODE", "1")
+	dir := t.TempDir() // before testConMux, so the session is killed before the folder is removed
+	m := testConMux(t)
+	if err := m.Start("claude-t4", dir, `Write-Output "nc=[$env:NO_COLOR] cc=[$env:CLAUDECODE] home=[$env:USERPROFILE] <end>"; Start-Sleep 30`, "", "claude", ""); err != nil {
+		t.Fatal(err)
+	}
+	p, err := m.Attach("claude-t4")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer p.Close()
+	out := readUntil(t, p, "end>")
+	if !strings.Contains(out, "nc=[] cc=[]") || strings.Contains(out, "home=[]") {
+		t.Fatalf("agent env not fresh: %q", out)
+	}
+}
+
 func TestConMuxBadDir(t *testing.T) {
 	m := testConMux(t)
 	if err := m.Start("claude-t3", `Z:\tidak\ada`, "exit", "", "claude", ""); err == nil {

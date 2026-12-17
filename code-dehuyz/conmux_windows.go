@@ -280,9 +280,22 @@ func spawnConPTY(argv []string, dir string, cols, rows int16) (s *conSession, er
 		windows.CloseHandle(job)
 		return fail(err)
 	}
+	// The user's fresh environment (as Explorer would give it), not the server's: the server may have
+	// been started from another tool's shell (NO_COLOR, CLAUDECODE, ...) or before a PATH change.
+	var env *uint16
+	var tok windows.Token
+	if windows.OpenProcessToken(windows.CurrentProcess(), windows.TOKEN_QUERY|windows.TOKEN_DUPLICATE, &tok) == nil {
+		if windows.CreateEnvironmentBlock(&env, tok, false) != nil {
+			env = nil // fall back to inheriting ours
+		}
+		tok.Close()
+	}
+	if env != nil {
+		defer windows.DestroyEnvironmentBlock(env)
+	}
 	var pi windows.ProcessInformation
 	flags := uint32(windows.EXTENDED_STARTUPINFO_PRESENT | windows.CREATE_UNICODE_ENVIRONMENT | windows.CREATE_SUSPENDED)
-	if err = windows.CreateProcess(nil, cmdline, nil, nil, false, flags, nil, wdir, &si.StartupInfo, &pi); err != nil {
+	if err = windows.CreateProcess(nil, cmdline, nil, nil, false, flags, env, wdir, &si.StartupInfo, &pi); err != nil {
 		windows.CloseHandle(job)
 		return fail(err)
 	}
