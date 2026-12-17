@@ -143,6 +143,21 @@
   </form>
 </dialog>
 
+<dialog class="Picker Opts" id="del" aria-labelledby="del-title">
+  <form method="dialog" class="Picker-body">
+    <header class="Picker-head">
+      <h2 id="del-title">Hapus sesi?</h2>
+      <button class="Icon" value="cancel" formnovalidate aria-label="Tutup"><svg><use href="#i-x"/></svg></button>
+    </header>
+    <p class="Del-name" id="del-name"></p>
+    <p class="Muted Del-note">Sesi dipindah ke Sampah dan masih bisa dipulihkan selama 24 jam. Setelah itu terhapus permanen.</p>
+    <footer class="Picker-foot">
+      <button class="Btn" value="cancel" formnovalidate autofocus>Batal</button>
+      <button type="button" class="Btn Btn-danger" id="del-go">Hapus</button>
+    </footer>
+  </form>
+</dialog>
+
 <dialog class="Picker Opts" id="opts" aria-labelledby="opts-title">
   <form method="dialog" class="Picker-body" id="opts-form">
     <header class="Picker-head">

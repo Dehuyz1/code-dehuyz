@@ -393,7 +393,7 @@ function sessionRow(p, s) {
   } else if (s.id) {
     const d = iconBtn('trash', 'Hapus sesi ' + (s.title || ''));
     d.title = 'Pindah ke Sampah (bisa dipulihkan 24 jam)';
-    confirmable(d, 'trash:' + s.agent + s.id, 'hapus?', () => trashSession(p.path, s));
+    d.onclick = () => askDelete(p, s);
     row.append(d);
   }
   return row;
@@ -668,6 +668,20 @@ function optsGo() {
 $('opts-go').onclick = optsGo;
 $('opts-extra').oninput = () => { $('opts-err').textContent = ''; };
 onEnter($('opts-extra'), optsGo);
+
+// ---------- delete confirmation ----------
+const del = $('del');
+function askDelete(p, s) {
+  state.delTarget = { project: p.path, s };
+  $('del-name').textContent = `${s.title || s.id.slice(0, 8)} · ${s.agent} · ${p.name}`;
+  del.showModal();
+}
+$('del-go').onclick = () => {
+  const t = state.delTarget;
+  del.close();
+  if (t) trashSession(t.project, t.s);
+};
+del.addEventListener('click', (e) => { if (e.target === del) del.close(); });
 
 // ---------- trash bin ----------
 const trashBin = $('trash-bin');
