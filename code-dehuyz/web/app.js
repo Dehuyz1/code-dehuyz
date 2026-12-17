@@ -15,6 +15,13 @@ const term = new Terminal({
 const fit = new FitAddon.FitAddon();
 term.loadAddon(fit);
 term.open($('term'));
+// xterm measures cells once; re-measure after the bundled font arrives (Windows 10, phones)
+document.fonts.load('14px "Cascadia Mono"').then(() => {
+  const f = term.options.fontFamily;
+  term.options.fontFamily = 'monospace';
+  term.options.fontFamily = f;
+  if (state.tmux) { fit.fit(); sendResize(); }
+});
 
 term.attachCustomKeyEventHandler((e) => {
   if (e.type !== 'keydown') return true;

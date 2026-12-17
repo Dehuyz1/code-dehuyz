@@ -1,0 +1,6 @@
+Cascadia Mono — Copyright (c) 2019 - Present, Microsoft Corporation,
+with Reserved Font Name Cascadia Code.
+
+This Font Software is licensed under the SIL Open Font License, Version 1.1.
+Full text: https://openfontlicense.org/open-font-license-official-text/
+Source: https://github.com/microsoft/cascadia-code

@@ -1,3 +1,6 @@
+/* Windows 10 and phones lack Cascadia Mono; their fallback (Consolas) has no braille/quadrant glyphs, so Claude's UI breaks */
+@font-face { font-family: "Cascadia Mono"; src: local("Cascadia Mono"), url(/vendor/CascadiaMono.ttf) format("truetype"); font-weight: 200 700; font-display: block; }
+
 :root {
   --bg: #0a0a0a;          /* terminal surround */
   --panel: #141414;       /* sidebar / bars: second neutral layer */
