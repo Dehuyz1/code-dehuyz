@@ -88,7 +88,7 @@ func TestProjectsBindsNewSession(t *testing.T) {
 	os.WriteFile(filepath.Join(dir, "old-session.jsonl"), nil, 0o644)
 	past := time.Now().Add(-time.Hour)
 	os.Chtimes(filepath.Join(dir, "old-session.jsonl"), past, past)
-	os.WriteFile(filepath.Join(dir, "new-session.jsonl"), []byte(`{"type":"user","message":{"content":"halo"}}`), 0o644)
+	os.WriteFile(filepath.Join(dir, "new-session.jsonl"), []byte(`{"type":"user","message":{"content":"halo"}}`+"\n"), 0o644)
 
 	pr := s.listProjects()
 	var p *projectJSON
