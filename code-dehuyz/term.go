@@ -4,13 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
-	"os"
 
 	"github.com/coder/websocket"
-	"github.com/creack/pty"
 )
 
-// handleTerm bridges a WebSocket to `tmux attach` in a PTY.
+// handleTerm bridges a WebSocket to an attached session pane.
 // Binary frames carry raw terminal bytes both ways; text frames are control JSON.
 func (s *Server) handleTerm(w http.ResponseWriter, r *http.Request) {
 	if r.Header.Get("Origin") != s.cfg.Origin {
@@ -40,18 +38,12 @@ func (s *Server) handleTerm(w http.ResponseWriter, r *http.Request) {
 	defer c.CloseNow()
 	c.SetReadLimit(1 << 20)
 
-	cmd := s.tm.AttachCmd(name)
-	cmd.Env = append(os.Environ(), "TERM=xterm-256color")
-	ptmx, err := pty.StartWithSize(cmd, &pty.Winsize{Cols: 80, Rows: 24})
+	ptmx, err := s.tm.Attach(name)
 	if err != nil {
 		c.Close(websocket.StatusInternalError, "attach failed")
 		return
 	}
-	defer func() {
-		cmd.Process.Kill() // only the attach client; the tmux session keeps running
-		cmd.Wait()
-		ptmx.Close()
-	}()
+	defer ptmx.Close() // detach only; the session keeps running
 
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
@@ -75,7 +67,7 @@ func (s *Server) handleTerm(w http.ResponseWriter, r *http.Request) {
 					return
 				}
 			}
-			if err != nil { // attach ended: session killed or agent exited
+			if err != nil { // session killed or agent exited
 				c.Close(websocket.StatusNormalClosure, "session ended")
 				return
 			}
@@ -95,7 +87,7 @@ func (s *Server) handleTerm(w http.ResponseWriter, r *http.Request) {
 			Cols, Rows uint16
 		}
 		if json.Unmarshal(data, &m) == nil && m.T == "resize" && m.Cols > 0 && m.Rows > 0 {
-			pty.Setsize(ptmx, &pty.Winsize{Cols: m.Cols, Rows: m.Rows})
+			ptmx.Resize(m.Cols, m.Rows)
 		}
 	}
 }

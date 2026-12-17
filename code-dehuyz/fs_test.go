@@ -93,23 +93,24 @@ func TestFsDownload(t *testing.T) {
 
 func TestFsMkdir(t *testing.T) {
 	root := fsTree(t)
+	jroot := strings.ReplaceAll(root, `\`, `\\`) // JSON-escaped (Windows paths)
 	s := &Server{cfg: &Config{}}
 	post := func(body string) int {
 		w := httptest.NewRecorder()
 		s.handleFsMkdir(w, httptest.NewRequest("POST", "/api/fs/mkdir", strings.NewReader(body)))
 		return w.Code
 	}
-	if c := post(`{"path":"` + root + `","name":"proyek-baru"}`); c != 200 {
+	if c := post(`{"path":"` + jroot + `","name":"proyek-baru"}`); c != 200 {
 		t.Fatalf("mkdir: %d", c)
 	}
 	if st, err := os.Stat(filepath.Join(root, "proyek-baru")); err != nil || !st.IsDir() {
 		t.Fatal("folder not created")
 	}
 	for _, body := range []string{
-		`{"path":"` + root + `","name":"proyek-baru"}`, // exists
-		`{"path":"` + root + `","name":"../escape"}`,
-		`{"path":"` + root + `","name":".."}`,
-		`{"path":"` + root + `","name":""}`,
+		`{"path":"` + jroot + `","name":"proyek-baru"}`, // exists
+		`{"path":"` + jroot + `","name":"../escape"}`,
+		`{"path":"` + jroot + `","name":".."}`,
+		`{"path":"` + jroot + `","name":""}`,
 		`{"path":"relative","name":"x"}`,
 	} {
 		if c := post(body); c == 200 {

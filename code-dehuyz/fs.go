@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 	"time"
@@ -122,8 +123,13 @@ func (s *Server) handleFsMkdir(w http.ResponseWriter, r *http.Request) {
 }
 
 // validName accepts a single path element: no separators, no "." or "..".
+// On Windows "\\" is a separator too and ":" would write an alternate data stream.
 func validName(name string) bool {
-	return name != "" && name != "." && name != ".." && !strings.ContainsAny(name, "/\x00")
+	bad := "/\x00"
+	if runtime.GOOS == "windows" {
+		bad += `\:`
+	}
+	return name != "" && name != "." && name != ".." && !strings.ContainsAny(name, bad)
 }
 
 // shortcut: Cloudflare's free plan caps request bodies at 100 MB anyway; raise both together.

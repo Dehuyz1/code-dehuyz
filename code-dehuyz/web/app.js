@@ -138,7 +138,7 @@ async function upload(file) {
   fd.append('file', file, file.name || 'paste.png');
   toast('Mengunggah gambar…');
   const r = await api('/api/upload', { method: 'POST', body: fd });
-  toast('Gambar masuk: ' + r.path.split('/').pop());
+  toast('Gambar masuk: ' + base(r.path));
   return r.path;
 }
 const images = (list) => [...(list || [])].filter((f) => f.type.startsWith('image/'));
@@ -284,8 +284,23 @@ function size(n) {
   do { n /= 1024; i++; } while (n >= 1024 && i < u.length - 1);
   return (n < 10 ? n.toFixed(1) : Math.round(n)) + ' ' + u[i];
 }
-const base = (p) => p.split('/').filter(Boolean).pop() || '/';
-const join = (dir, name) => (dir === '/' ? '' : dir) + '/' + name;
+// paths are the server's: "/home/x" on the VPS, "D:\\x" on Windows
+const winPath = (p) => /^[A-Za-z]:\\|^\\\\/.test(p);
+const sepOf = (p) => (winPath(p) ? '\\' : '/');
+const base = (p) => p.split(/[\\/]/).filter(Boolean).pop() || p;
+const join = (dir, name) => (dir.endsWith(sepOf(dir)) ? dir : dir + sepOf(dir)) + name;
+// crumbs("D:\\a\\b") -> D:\\, D:\\a, D:\\a\\b; crumbs("/a/b") -> /, /a, /a/b
+function crumbs(p) {
+  const sep = sepOf(p);
+  const parts = p.split(sep).filter(Boolean);
+  const out = sep === '/' ? [{ name: '/', to: '/' }] : [];
+  let to = sep === '/' ? '/' : '';
+  parts.forEach((name, i) => {
+    to = sep === '/' ? join(to, name) : i === 0 ? name + sep : join(to, name);
+    out.push({ name, to });
+  });
+  return out;
+}
 
 // two-step confirm without browser dialogs; survives the 5 s re-render via state.armed
 function confirmable(btn, key, armedText, action) {
@@ -403,7 +418,7 @@ function selectTab(which) {
   }
   if (which === 'files' && !state.filesPath) {
     const cur = findSession((s) => s.tmux && s.tmux === state.tmux);
-    showFiles(cur?.p.path || state.data?.projects[0]?.path || state.data?.home || '/');
+    showFiles(cur?.p.path || state.data?.projects[0]?.path || state.data?.home);
   }
 }
 tabs.projects.onclick = () => selectTab('projects');
@@ -428,17 +443,14 @@ async function showFiles(path) {
   }
   state.filesPath = r.path;
   state.filesParent = r.parent;
-  const crumbs = $('crumbs');
-  crumbs.replaceChildren();
-  const parts = r.path.split('/').filter(Boolean);
-  crumbs.append(el('button', { type: 'button', textContent: '/', title: '/', onclick: () => showFiles('/') }));
-  parts.forEach((name, i) => {
-    const to = '/' + parts.slice(0, i + 1).join('/');
-    if (i) crumbs.append(el('span', { textContent: '/' }));
-    crumbs.append(el('button', { type: 'button', textContent: name, title: to, onclick: () => showFiles(to) }));
+  const bar = $('crumbs');
+  bar.replaceChildren();
+  crumbs(r.path).forEach(({ name, to }, i) => {
+    if (i && name !== '/' && !(i === 1 && sepOf(r.path) === '/')) bar.append(el('span', { textContent: sepOf(r.path) }));
+    bar.append(el('button', { type: 'button', textContent: name, title: to, onclick: () => showFiles(to) }));
   });
-  crumbs.scrollLeft = crumbs.scrollWidth;
-  $('files-up').disabled = r.path === '/';
+  bar.scrollLeft = bar.scrollWidth;
+  $('files-up').disabled = r.parent === r.path;
 
   const ul = $('files');
   ul.replaceChildren();
@@ -465,7 +477,7 @@ async function showFiles(path) {
   ul.scrollTop = 0;
 }
 $('files-up').onclick = () => state.filesParent && showFiles(state.filesParent);
-$('files-refresh').onclick = () => showFiles(state.filesPath || '/');
+$('files-refresh').onclick = () => showFiles(state.filesPath || state.data?.home);
 
 // Upload into the folder being browsed; the server never overwrites (it adds " (1)").
 function uploadTo(dir, file) {
@@ -508,7 +520,7 @@ async function pickerGo(path) {
     state.pick = r.path;
     state.pickParent = r.parent;
     $('picker-path').value = r.path;
-    $('picker-up').disabled = r.path === '/';
+    $('picker-up').disabled = r.parent === r.path;
     pickErr();
     const ul = $('picker-dirs');
     ul.replaceChildren();
@@ -527,7 +539,7 @@ $('add-project').onclick = () => {
   pickErr();
   $('picker-new').value = '';
   picker.showModal();
-  pickerGo(state.pick || state.data?.home || '/');
+  pickerGo(state.pick || state.data?.home);
 };
 const onEnter = (input, fn) => input.addEventListener('keydown', (e) => {
   if (e.key !== 'Enter') return;

@@ -12,9 +12,10 @@ import (
 type Server struct {
 	auth                *Auth // nil in tests that do not need it
 	cfg                 *Config
-	tm                  *Tmux
+	tm                  Mux
 	projects            *ProjectStore
 	claudeRoot, ompRoot string
+	launch              *launcher // local mode only (Windows `code` command)
 }
 
 type projectJSON struct {

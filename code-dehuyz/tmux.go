@@ -1,14 +1,17 @@
+//go:build !windows
+
 package main
 
 import (
-	"crypto/rand"
 	_ "embed"
-	"encoding/hex"
 	"errors"
+	"os"
 	"os/exec"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/creack/pty"
 )
 
 //go:embed tmux.conf
@@ -16,11 +19,6 @@ var tmuxConf []byte
 
 // Tmux drives a dedicated tmux server (-L Socket) so personal tmux sessions are never touched.
 type Tmux struct{ Socket, Conf string }
-
-type Live struct {
-	Name, Project, Agent, SID string
-	Created                   time.Time
-}
 
 func (t *Tmux) cmd(args ...string) *exec.Cmd {
 	return exec.Command("tmux", append([]string{"-L", t.Socket, "-f", t.Conf}, args...)...)
@@ -68,20 +66,31 @@ func (t *Tmux) Kill(name string) error {
 	return t.cmd("kill-session", "-t", "="+name).Run()
 }
 
-func (t *Tmux) AttachCmd(name string) *exec.Cmd {
-	return t.cmd("attach-session", "-t", "="+name)
+// tmuxPane is a `tmux attach` client running in its own PTY.
+type tmuxPane struct {
+	cmd  *exec.Cmd
+	ptmx *os.File
 }
 
-// SessionName is agent + "-" + first 8 alphanumerics of id, or agent + "-n" + 6 random hex for new sessions.
-func SessionName(agent, id string) string {
-	id = nonAlnum.ReplaceAllString(id, "")
-	if id == "" {
-		b := make([]byte, 3)
-		rand.Read(b)
-		return agent + "-n" + hex.EncodeToString(b)
+func (t *Tmux) Attach(name string) (Pane, error) {
+	cmd := t.cmd("attach-session", "-t", "="+name)
+	cmd.Env = append(os.Environ(), "TERM=xterm-256color")
+	ptmx, err := pty.StartWithSize(cmd, &pty.Winsize{Cols: 80, Rows: 24})
+	if err != nil {
+		return nil, err
 	}
-	if len(id) > 8 {
-		id = id[:8]
-	}
-	return agent + "-" + id
+	return &tmuxPane{cmd, ptmx}, nil
+}
+
+func (p *tmuxPane) Read(b []byte) (int, error)  { return p.ptmx.Read(b) }
+func (p *tmuxPane) Write(b []byte) (int, error) { return p.ptmx.Write(b) }
+func (p *tmuxPane) Resize(cols, rows uint16) error {
+	return pty.Setsize(p.ptmx, &pty.Winsize{Cols: cols, Rows: rows})
+}
+
+// Close kills only the attach client; the tmux session keeps running.
+func (p *tmuxPane) Close() error {
+	p.cmd.Process.Kill()
+	p.cmd.Wait()
+	return p.ptmx.Close()
 }

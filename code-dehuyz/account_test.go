@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -75,7 +76,7 @@ func TestChangePassword(t *testing.T) {
 	if cfg["listen"] != "127.0.0.1:1" || cfg["agents"] == nil {
 		t.Error("other config keys were lost")
 	}
-	if st, _ := os.Stat(path); st.Mode().Perm() != 0o600 {
+	if st, _ := os.Stat(path); runtime.GOOS != "windows" && st.Mode().Perm() != 0o600 { // Windows has ACLs, not modes
 		t.Errorf("config mode %v", st.Mode().Perm())
 	}
 	if _, err := LoadConfig(path); err != nil && !strings.Contains(err.Error(), "origin") {

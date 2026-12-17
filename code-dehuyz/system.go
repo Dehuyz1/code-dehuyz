@@ -6,8 +6,6 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
-	"syscall"
-	"time"
 )
 
 type systemJSON struct {
@@ -21,11 +19,6 @@ type systemJSON struct {
 	DiskTotal uint64     `json:"disk_total"`
 	DiskUsed  uint64     `json:"disk_used"`
 	Sessions  int        `json:"sessions"` // live tmux agent sessions
-}
-
-func readProc(name string) string {
-	b, _ := os.ReadFile("/proc/" + name)
-	return string(b)
 }
 
 // parseMeminfo returns MemTotal and MemAvailable in bytes.
@@ -76,24 +69,7 @@ func (s *Server) handleSystem(w http.ResponseWriter, r *http.Request) {
 	var out systemJSON
 	out.Host, _ = os.Hostname()
 	out.Cores = runtime.NumCPU()
-	a := cpuTimes(readProc("stat"))
-	time.Sleep(250 * time.Millisecond)
-	out.CPU = cpuBusy(a, cpuTimes(readProc("stat")))
-	if f := strings.Fields(readProc("loadavg")); len(f) >= 3 {
-		for i := range out.Load {
-			out.Load[i], _ = strconv.ParseFloat(f[i], 64)
-		}
-	}
-	if f := strings.Fields(readProc("uptime")); len(f) > 0 {
-		out.Uptime, _ = strconv.ParseFloat(f[0], 64)
-	}
-	total, avail := parseMeminfo(readProc("meminfo"))
-	out.MemTotal, out.MemUsed = total, total-min(avail, total)
-	var st syscall.Statfs_t
-	if syscall.Statfs("/", &st) == nil {
-		out.DiskTotal = st.Blocks * uint64(st.Bsize)
-		out.DiskUsed = out.DiskTotal - st.Bavail*uint64(st.Bsize)
-	}
+	readSystem(&out) // per OS: system_linux.go, system_windows.go
 	if ls, err := s.tm.List(); err == nil {
 		out.Sessions = len(ls)
 	}

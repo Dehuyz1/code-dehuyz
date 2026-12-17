@@ -1,12 +1,8 @@
 package main
 
 import (
-	"bufio"
-	"crypto/rand"
 	"crypto/sha256"
 	"embed"
-	"encoding/hex"
-	"flag"
 	"fmt"
 	"io/fs"
 	"log"
@@ -14,10 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"strings"
 	"time"
-
-	"golang.org/x/crypto/bcrypt"
 )
 
 //go:embed web
@@ -65,46 +58,17 @@ func noCache(h http.Handler) http.Handler {
 	})
 }
 
-func main() {
-	cfgPath := flag.String("config", "/etc/code-dehuyz/config.json", "config file")
-	hashPw := flag.Bool("hash-password", false, "read a password from stdin, print its bcrypt hash")
-	genSecret := flag.Bool("gen-secret", false, "print a random 32-byte hex secret")
-	flag.Parse()
-
-	if *hashPw {
-		line, _ := bufio.NewReader(os.Stdin).ReadString('\n')
-		h, err := bcrypt.GenerateFromPassword([]byte(strings.TrimRight(line, "\r\n")), bcrypt.DefaultCost)
-		if err != nil {
-			log.Fatal(err)
-		}
-		fmt.Println(string(h))
-		return
-	}
-	if *genSecret {
-		b := make([]byte, 32)
-		rand.Read(b)
-		fmt.Println(hex.EncodeToString(b))
-		return
-	}
-
-	cfg, err := LoadConfig(*cfgPath)
-	if err != nil {
-		log.Fatal(err)
-	}
-	auth := NewAuth(cfg)
-	auth.cfgPath = *cfgPath
-	conf := filepath.Join(os.TempDir(), "code-dehuyz-tmux.conf")
-	if err := os.WriteFile(conf, tmuxConf, 0o644); err != nil {
-		log.Fatal(err)
-	}
+// serve wires the HTTP server around a session multiplexer; launch is non-nil in local mode.
+func serve(cfg *Config, auth *Auth, tm Mux, launch *launcher) error {
 	home, _ := os.UserHomeDir()
 	srv := &Server{
 		cfg:        cfg,
 		auth:       auth,
-		tm:         &Tmux{Socket: "codedeck", Conf: conf},
+		tm:         tm,
 		projects:   LoadProjectStore(cfg.ProjectsFile),
 		claudeRoot: filepath.Join(home, ".claude", "projects"),
 		ompRoot:    filepath.Join(home, ".omp", "agent", "sessions"),
+		launch:     launch,
 	}
 	go func() {
 		for {
@@ -115,8 +79,9 @@ func main() {
 	}()
 
 	webFS, _ := fs.Sub(webFiles, "web")
+	var err error
 	if loginHTML, err = fs.ReadFile(webFS, "login.html"); err != nil {
-		log.Fatal(err)
+		return err
 	}
 	loginHTML = versionAssets(webFS, loginHTML)
 	mux := http.NewServeMux()
@@ -135,6 +100,11 @@ func main() {
 	mux.HandleFunc("/ws/term", srv.handleTerm)
 	mux.HandleFunc("/api/account/", auth.HandleAccount)
 	mux.HandleFunc("/api/system", srv.handleSystem)
+	if launch != nil {
+		mux.HandleFunc("/auth", srv.handleAuthLink)
+		mux.HandleFunc("/api/local/launch", srv.handleLaunch)
+		mux.HandleFunc("/api/local/stop", srv.handleStop)
+	}
 	log.Printf("listening on %s", cfg.Listen)
-	log.Fatal(http.ListenAndServe(cfg.Listen, auth.Middleware(mux)))
+	return http.ListenAndServe(cfg.Listen, auth.Middleware(mux))
 }
