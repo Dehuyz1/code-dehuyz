@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/creack/pty"
@@ -18,7 +19,10 @@ import (
 var tmuxConf []byte
 
 // Tmux drives a dedicated tmux server (-L Socket) so personal tmux sessions are never touched.
-type Tmux struct{ Socket, Conf string }
+type Tmux struct {
+	Socket, Conf string
+	sendMu       sync.Mutex // one message at a time: the paste buffer is shared
+}
 
 func (t *Tmux) cmd(args ...string) *exec.Cmd {
 	return exec.Command("tmux", append([]string{"-L", t.Socket, "-f", t.Conf}, args...)...)
@@ -48,7 +52,7 @@ func (t *Tmux) List() ([]Live, error) {
 // Start runs cmd through a login bash in dir. Options are set in the same tmux
 // invocation so they exist even if cmd exits immediately.
 func (t *Tmux) Start(name, dir, cmd, project, agent, sid string) error {
-	out, err := t.cmd("new-session", "-d", "-s", name, "-c", dir, "-x", "200", "-y", "50", "bash", "-lc", cmd,
+	out, err := t.cmd("new-session", "-d", "-s", name, "-c", dir, "-x", "200", "-y", "50", "-e", "CODEDECK_SESSION="+name, "bash", "-lc", cmd,
 		";", "set-option", "-t", name, "@cd_project", project,
 		";", "set-option", "-t", name, "@cd_agent", agent,
 		";", "set-option", "-t", name, "@cd_sid", sid).CombinedOutput()
@@ -64,6 +68,21 @@ func (t *Tmux) SetSID(name, sid string) error {
 
 func (t *Tmux) Kill(name string) error {
 	return t.cmd("kill-session", "-t", "="+name).Run()
+}
+
+// Send pastes text into the session's pane (bracketed if the agent asked for it), then Enter.
+func (t *Tmux) Send(name, text string) error {
+	t.sendMu.Lock()
+	defer t.sendMu.Unlock()
+	target := "=" + name + ":"
+	if out, err := t.cmd("set-buffer", "-b", "cd-send", "--", text).CombinedOutput(); err != nil {
+		return errors.New("tmux set-buffer: " + strings.TrimSpace(string(out)))
+	}
+	if out, err := t.cmd("paste-buffer", "-p", "-d", "-b", "cd-send", "-t", target).CombinedOutput(); err != nil {
+		return errors.New("tmux paste-buffer: " + strings.TrimSpace(string(out)))
+	}
+	time.Sleep(sendSettle)
+	return t.cmd("send-keys", "-t", target, "Enter").Run()
 }
 
 // tmuxPane is a `tmux attach` client running in its own PTY.

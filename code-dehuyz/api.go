@@ -15,6 +15,7 @@ type Server struct {
 	tm                  Mux
 	projects            *ProjectStore
 	claudeRoot, ompRoot string
+	agyRoot             string    // ~/.gemini/antigravity-cli
 	launch              *launcher // local mode only (Windows `code` command)
 }
 
@@ -38,14 +39,29 @@ func writeJSON(w http.ResponseWriter, v any) {
 	json.NewEncoder(w).Encode(v)
 }
 
-func (s *Server) readSessions(path string, omp map[string][]Session) []Session {
-	var out []Session
+// grouped holds sessions of agents that keep every transcript in one place (omp, agy), by folder.
+func (s *Server) grouped() map[string][]Session {
+	g := map[string][]Session{}
 	for _, a := range s.cfg.Agents {
+		var m map[string][]Session
 		switch a.Sessions {
-		case "claude":
-			out = append(out, ReadClaude(s.claudeRoot, path)...)
 		case "omp":
-			out = append(out, omp[path]...)
+			m = ReadOmp(s.ompRoot)
+		case "agy":
+			m = ReadAgy(s.agyRoot)
+		}
+		for cwd, ss := range m {
+			g[cwd] = append(g[cwd], ss...)
+		}
+	}
+	return g
+}
+
+func (s *Server) readSessions(path string, grouped map[string][]Session) []Session {
+	out := append([]Session(nil), grouped[path]...)
+	for _, a := range s.cfg.Agents {
+		if a.Sessions == "claude" {
+			out = append(out, ReadClaude(s.claudeRoot, path)...)
 		}
 	}
 	return out
@@ -53,17 +69,14 @@ func (s *Server) readSessions(path string, omp map[string][]Session) []Session {
 
 func (s *Server) listProjects() projectsJSON {
 	live, _ := s.tm.List()
-	var omp map[string][]Session
+	grouped := s.grouped()
 	res := projectsJSON{Home: s.cfg.ProjectsRoot, Projects: []projectJSON{}}
 	for _, a := range s.cfg.Agents {
 		res.Agents = append(res.Agents, a.Name)
-		if a.Sessions == "omp" && omp == nil {
-			omp = ReadOmp(s.ompRoot)
-		}
 	}
 	for _, path := range s.projects.List() {
 		p := projectJSON{Name: filepath.Base(path), Path: path, Sessions: []Session{}}
-		files := s.readSessions(path, omp)
+		files := s.readSessions(path, grouped)
 		sort.Slice(files, func(i, j int) bool { return files[i].Mtime.After(files[j].Mtime) })
 
 		claimed := map[string]bool{}

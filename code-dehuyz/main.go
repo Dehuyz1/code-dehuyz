@@ -68,6 +68,7 @@ func serve(cfg *Config, auth *Auth, tm Mux, launch *launcher) error {
 		projects:   LoadProjectStore(cfg.ProjectsFile),
 		claudeRoot: filepath.Join(home, ".claude", "projects"),
 		ompRoot:    filepath.Join(home, ".omp", "agent", "sessions"),
+		agyRoot:    filepath.Join(home, ".gemini", "antigravity-cli"),
 		launch:     launch,
 	}
 	go func() {
@@ -100,6 +101,8 @@ func serve(cfg *Config, auth *Auth, tm Mux, launch *launcher) error {
 	mux.HandleFunc("/ws/term", srv.handleTerm)
 	mux.HandleFunc("/api/account/", auth.HandleAccount)
 	mux.HandleFunc("/api/system", srv.handleSystem)
+	mux.HandleFunc("/api/local/sessions", srv.handleLocalSessions)
+	mux.HandleFunc("/api/local/send", srv.handleLocalSend)
 	if launch != nil {
 		mux.HandleFunc("/auth", srv.handleAuthLink)
 		mux.HandleFunc("/api/local/launch", srv.handleLaunch)

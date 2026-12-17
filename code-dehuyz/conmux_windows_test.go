@@ -156,3 +156,27 @@ func TestConMuxBadDir(t *testing.T) {
 		t.Fatalf("failed start left a session: %+v", ls)
 	}
 }
+
+func TestConMuxSend(t *testing.T) {
+	dir := t.TempDir()
+	m := testConMux(t)
+	if err := m.Start("omp-t5", dir, `Write-Output "aku=[$env:CODEDECK_SESSION]"; $x = Read-Host 'tanya'; Write-Output "dapat-[$x]"; Start-Sleep 30`, "", "omp", ""); err != nil {
+		t.Fatal(err)
+	}
+	p, err := m.Attach("omp-t5")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer p.Close()
+	readUntil(t, p, "aku=[omp-t5]")
+	readUntil(t, p, "tanya")
+	if err := m.Send("omp-t5", "halo dari claude"); err != nil {
+		t.Fatal(err)
+	}
+	if out := readUntil(t, p, "claude]"); !strings.Contains(out, "dapat-[halo dari claude]") {
+		t.Fatalf("message not delivered intact (paste markers leaked?): %q", out)
+	}
+	if err := m.Send("tidak-ada", "x"); err == nil {
+		t.Fatal("send to a missing session succeeded")
+	}
+}

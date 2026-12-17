@@ -65,12 +65,8 @@ func (s *Server) handleTrash(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	var omp map[string][]Session
-	if s.cfg.Agent(req.Agent).Sessions == "omp" {
-		omp = ReadOmp(s.ompRoot)
-	}
 	var file, title string
-	for _, ses := range s.readSessions(req.Project, omp) {
+	for _, ses := range s.readSessions(req.Project, s.grouped()) {
 		if ses.Agent == req.Agent && ses.ID == req.ID {
 			file, title = ses.file, ses.Title
 		}

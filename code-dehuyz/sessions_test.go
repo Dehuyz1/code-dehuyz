@@ -143,3 +143,30 @@ func TestOmpLaterTitleWins(t *testing.T) {
 		t.Fatalf("omp: %+v", s)
 	}
 }
+
+func TestReadAgy(t *testing.T) {
+	root := t.TempDir()
+	os.MkdirAll(filepath.Join(root, "conversations"), 0o700)
+	for _, id := range []string{"aaaa-1111", "bbbb-2222"} { // cccc-3333 has no .db: deleted or in the trash
+		os.WriteFile(filepath.Join(root, "conversations", id+".db"), []byte("x"), 0o600)
+	}
+	os.WriteFile(filepath.Join(root, "history.jsonl"), []byte(""+
+		`{"display":"/config","timestamp":1,"workspace":"/p/app","conversationId":"aaaa-1111","type":"slash_command"}`+"\n"+
+		`{"display":"bikin  login\npage","timestamp":2,"workspace":"/p/app","conversationId":"aaaa-1111"}`+"\n"+
+		`{"display":"lagi","timestamp":3,"workspace":"/p/app","conversationId":"aaaa-1111"}`+"\n"+
+		`{"display":"ping","timestamp":4,"workspace":"/p/app"}`+"\n"+
+		`{"display":"ping","timestamp":4,"workspace":"/p/other","conversationId":"bbbb-2222"}`+"\n"+
+		`{"display":"hilang","timestamp":5,"workspace":"/p/app","conversationId":"cccc-3333"}`+"\n"+
+		`{broken`+"\n"), 0o600)
+	got := ReadAgy(root)
+	if len(got["/p/app"]) != 1 || len(got["/p/other"]) != 1 {
+		t.Fatalf("grouping: %+v", got)
+	}
+	s := got["/p/app"][0]
+	if s.Agent != "agy" || s.ID != "aaaa-1111" || s.Title != "bikin login page" || s.file != filepath.Join(root, "conversations", "aaaa-1111.db") || s.Mtime.IsZero() {
+		t.Fatalf("session: %+v", s)
+	}
+	if ReadAgy(t.TempDir()) != nil {
+		t.Fatal("no history file should give nil")
+	}
+}

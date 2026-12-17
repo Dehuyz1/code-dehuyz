@@ -4,7 +4,9 @@ import (
 	"errors"
 	"io"
 	"os"
+	"path/filepath"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 	"unsafe"
@@ -32,6 +34,7 @@ type conSession struct {
 	hpc       windows.Handle
 	proc, job windows.Handle
 	in, out   *os.File
+	sendMu    sync.Mutex // one message at a time, so pastes and their Enters do not interleave
 
 	mu     sync.Mutex
 	buf    []byte
@@ -64,7 +67,7 @@ func (m *ConMux) Start(name, dir, cmd, project, agent, sid string) error {
 	if m.sess[name] != nil {
 		return errors.New("session exists: " + name)
 	}
-	s, err := spawnConPTY(append(append([]string(nil), m.Shell...), cmd), dir, 200, 50)
+	s, err := spawnConPTY(append(append([]string(nil), m.Shell...), cmd), dir, 200, 50, agentEnv(name))
 	if err != nil {
 		return err
 	}
@@ -107,6 +110,44 @@ func (m *ConMux) Kill(name string) error {
 		return errors.New("no such session")
 	}
 	return windows.TerminateJobObject(s.job, 1)
+}
+
+// Send types text as one bracketed paste (newlines as CR, like a terminal pastes), then Enter.
+func (m *ConMux) Send(name, text string) error {
+	s := m.get(name)
+	if s == nil {
+		return errors.New("no such session")
+	}
+	s.sendMu.Lock()
+	defer s.sendMu.Unlock()
+	if _, err := s.in.Write([]byte("\x1b[200~" + strings.ReplaceAll(text, "\n", "\r") + "\x1b[201~")); err != nil {
+		return err
+	}
+	time.Sleep(sendSettle)
+	_, err := s.in.Write([]byte("\r"))
+	return err
+}
+
+// agentEnv is the user's fresh environment (as Explorer would give it), not the server's: the
+// server may have been started from another tool's shell (NO_COLOR, CLAUDECODE, ...) or before a
+// PATH change. This binary's folder goes first on PATH so agents can run `code send`.
+func agentEnv(name string) []string {
+	env := os.Environ()
+	var tok windows.Token
+	if windows.OpenProcessToken(windows.CurrentProcess(), windows.TOKEN_QUERY|windows.TOKEN_DUPLICATE, &tok) == nil {
+		if e, err := tok.Environ(false); err == nil {
+			env = e
+		}
+		tok.Close()
+	}
+	if exe, err := os.Executable(); err == nil {
+		for i, kv := range env {
+			if len(kv) > 5 && strings.EqualFold(kv[:5], "PATH=") {
+				env[i] = kv[:5] + filepath.Dir(exe) + ";" + kv[5:]
+			}
+		}
+	}
+	return append(env, "CODEDECK_SESSION="+name)
 }
 
 func (m *ConMux) Attach(name string) (Pane, error) {
@@ -219,7 +260,7 @@ func (p *conPane) Close() error {
 
 // spawnConPTY starts argv in dir attached to a new pseudo console, inside a job that
 // kills the whole process tree when closed (also if this server dies).
-func spawnConPTY(argv []string, dir string, cols, rows int16) (s *conSession, err error) {
+func spawnConPTY(argv []string, dir string, cols, rows int16, env []string) (s *conSession, err error) {
 	var inR, inW, outR, outW windows.Handle
 	if err = windows.CreatePipe(&inR, &inW, nil, 0); err != nil {
 		return nil, err
@@ -280,22 +321,16 @@ func spawnConPTY(argv []string, dir string, cols, rows int16) (s *conSession, er
 		windows.CloseHandle(job)
 		return fail(err)
 	}
-	// The user's fresh environment (as Explorer would give it), not the server's: the server may have
-	// been started from another tool's shell (NO_COLOR, CLAUDECODE, ...) or before a PATH change.
-	var env *uint16
-	var tok windows.Token
-	if windows.OpenProcessToken(windows.CurrentProcess(), windows.TOKEN_QUERY|windows.TOKEN_DUPLICATE, &tok) == nil {
-		if windows.CreateEnvironmentBlock(&env, tok, false) != nil {
-			env = nil // fall back to inheriting ours
+	var block []uint16 // KEY=VALUE\0...\0\0
+	for _, kv := range env {
+		if u, err := windows.UTF16FromString(kv); err == nil {
+			block = append(block, u...)
 		}
-		tok.Close()
 	}
-	if env != nil {
-		defer windows.DestroyEnvironmentBlock(env)
-	}
+	block = append(block, 0)
 	var pi windows.ProcessInformation
 	flags := uint32(windows.EXTENDED_STARTUPINFO_PRESENT | windows.CREATE_UNICODE_ENVIRONMENT | windows.CREATE_SUSPENDED)
-	if err = windows.CreateProcess(nil, cmdline, nil, nil, false, flags, env, wdir, &si.StartupInfo, &pi); err != nil {
+	if err = windows.CreateProcess(nil, cmdline, nil, nil, false, flags, &block[0], wdir, &si.StartupInfo, &pi); err != nil {
 		windows.CloseHandle(job)
 		return fail(err)
 	}

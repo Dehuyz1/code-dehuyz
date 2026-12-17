@@ -17,6 +17,17 @@ import (
 )
 
 func main() {
+	if len(os.Args) > 1 && (os.Args[1] == "sessions" || os.Args[1] == "send") {
+		cfg, err := LoadConfig("/etc/code-dehuyz/config.json")
+		if err == nil {
+			err = runChatCLI(os.Args[1:], "http://"+cfg.Listen, cfg.Secret)
+		}
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "code-dehuyz:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	cfgPath := flag.String("config", "/etc/code-dehuyz/config.json", "config file")
 	hashPw := flag.Bool("hash-password", false, "read a password from stdin, print its bcrypt hash")
 	genSecret := flag.Bool("gen-secret", false, "print a random 32-byte hex secret")

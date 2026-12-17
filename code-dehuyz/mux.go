@@ -23,6 +23,8 @@ type Mux interface {
 	Kill(name string) error
 	// Attach connects one browser terminal to a running session.
 	Attach(name string) (Pane, error)
+	// Send pastes text into the session (bracketed paste) and presses Enter.
+	Send(name, text string) error
 }
 
 // Pane is one attached view: Read gets terminal output, Write sends keystrokes.

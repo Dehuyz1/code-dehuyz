@@ -58,8 +58,13 @@ func main() {
 		err = install()
 	case "uninstall":
 		err = uninstall()
+	case "sessions", "send":
+		var cfg *Config
+		if cfg, _, err = loadLocalConfig(); err == nil {
+			err = runChatCLI(args, "http://"+localAddr, cfg.Secret)
+		}
 	case "help", "-h", "--help", "/?":
-		say("Pakai:\n  code [folder]    buka folder (default: folder sekarang)\n  code stop        matikan server lokal (semua sesi ikut berhenti)\n  code install     pasang ke PATH + menu klik kanan Explorer\n  code uninstall   lepas dari PATH + menu Explorer\n")
+		say("Pakai:\n  code [folder]    buka folder (default: folder sekarang)\n  code stop        matikan server lokal (semua sesi ikut berhenti)\n  code install     pasang ke PATH + menu klik kanan Explorer\n  code uninstall   lepas dari PATH + menu Explorer\n  code sessions    daftar sesi aktif\n  code send <sesi> <teks>   kirim pesan ke sesi aktif (teks \"-\" = dari stdin)\n")
 	default:
 		err = openFolder(cmd)
 	}
@@ -70,6 +75,12 @@ func main() {
 
 // attachParentConsole lets a GUI-subsystem exe print into the pwsh/cmd window that started it.
 func attachParentConsole() bool {
+	// already redirected (an agent capturing `code sessions`): keep writing there
+	if h, err := windows.GetStdHandle(windows.STD_OUTPUT_HANDLE); err == nil && h != 0 {
+		if t, _ := windows.GetFileType(h); t == windows.FILE_TYPE_PIPE || t == windows.FILE_TYPE_DISK {
+			return true
+		}
+	}
 	if r, _, _ := procAttachCons.Call(uintptr(^uint32(0))); r == 0 { // ATTACH_PARENT_PROCESS
 		return false
 	}
@@ -128,6 +139,7 @@ func loadLocalConfig() (*Config, string, error) {
 				// user's choice (2026-12-17): local Claude always skips permission prompts
 				{Name: "claude", New: "claude --dangerously-skip-permissions", Resume: "claude --dangerously-skip-permissions --resume {id}", Sessions: "claude"},
 				{Name: "omp", New: "omp", Resume: "omp --resume {id}", Sessions: "omp"},
+				{Name: "agy", New: "agy --dangerously-skip-permissions", Resume: "agy --dangerously-skip-permissions --conversation {id}", Sessions: "agy"},
 			},
 		}
 		data, _ := json.MarshalIndent(cfg, "", "  ")

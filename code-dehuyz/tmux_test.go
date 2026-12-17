@@ -120,3 +120,27 @@ func TestSessionName(t *testing.T) {
 		t.Fatalf("new names %q %q", a, b)
 	}
 }
+
+func TestTmuxSend(t *testing.T) {
+	tm := testTmux(t)
+	if err := tm.Start("omp-snd", t.TempDir(), `echo "aku=[$CODEDECK_SESSION]"; read -r x; echo "dapat-[$x]"; sleep 30`, "/p", "omp", ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := tm.Send("omp-snd", "halo dari claude"); err != nil {
+		t.Fatal(err)
+	}
+	var screen string
+	for i := 0; i < 50; i++ {
+		out, _ := tm.cmd("capture-pane", "-p", "-t", "=omp-snd:").Output()
+		if screen = string(out); regexp.MustCompile(`dapat-\[halo dari claude\]`).MatchString(screen) {
+			break
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	if !regexp.MustCompile(`aku=\[omp-snd\][\s\S]*dapat-\[halo dari claude\]`).MatchString(screen) {
+		t.Fatalf("screen: %q", screen)
+	}
+	if err := tm.Send("tidak-ada", "x"); err == nil {
+		t.Fatal("send to a missing session succeeded")
+	}
+}
