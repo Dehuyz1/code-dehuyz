@@ -55,7 +55,7 @@ curl -fsSL https://go.dev/dl/go1.25.7.linux-amd64.tar.gz | tar -C /usr/local -xz
 Dependensi dikunci (x/crypto v0.45.0, coder/websocket v1.8.14) karena versi baru butuh Go 1.26.
 Build selalu dengan `GOTOOLCHAIN=local` (install.sh sudah begitu).
 
-## 4. Agent: Claude Code dan omp
+## 4. Agent: Claude Code, omp, Antigravity
 
 ```sh
 curl -fsSL https://claude.ai/install.sh | bash     # -> /root/.local/bin/claude
@@ -66,6 +66,19 @@ cd /home/project && claude                          # login sekali, lalu keluar
 omp: taruh binary di `/root/.local/bin/omp` (install sesuai petunjuk omp, atau salin dari VPS lama),
 lalu `omp login`. Update: `PATH=/root/.local/bin:$PATH omp update`.
 Setting model omp ada di `/root/.omp/agent/` (salin dari PC/VPS lama; API key di `.env`, jangan di-commit).
+
+### Antigravity CLI (agy)
+
+```sh
+curl -fsSL https://antigravity.google/cli/install.sh -o /tmp/agy.sh && bash /tmp/agy.sh   # -> /root/.local/bin/agy
+agy login --no-browser    # buka URL-nya di browser mana saja, tempel kodenya kembali
+```
+
+### Chat antar sesi
+
+Agent memanggil `code-dehuyz sessions` / `code-dehuyz send <sesi> "<pesan>"` (install.sh membuat symlink
+`/usr/local/bin/code-dehuyz`). Supaya agent tahu, tambahkan catatan singkat ke `/root/.claude/CLAUDE.md`,
+`/root/.omp/agent/AGENTS.md` dan `/root/.gemini/GEMINI.md` (salin bagian `<!-- code.dehuyz chat -->` dari VPS lama).
 
 ## 5. Caddy + sertifikat Cloudflare Origin
 
@@ -112,7 +125,10 @@ Setelah config di bawah ditulis: `systemctl restart code-dehuyz`.
      "new": "IS_SANDBOX=1 /root/.local/bin/claude --dangerously-skip-permissions",
      "resume": "IS_SANDBOX=1 /root/.local/bin/claude --dangerously-skip-permissions --resume {id}"},
     {"name": "omp", "sessions": "omp",
-     "new": "/root/.local/bin/omp", "resume": "/root/.local/bin/omp --resume {id}"}
+     "new": "/root/.local/bin/omp", "resume": "/root/.local/bin/omp --resume {id}"},
+    {"name": "agy", "sessions": "agy",
+     "new": "/root/.local/bin/agy --dangerously-skip-permissions",
+     "resume": "/root/.local/bin/agy --dangerously-skip-permissions --conversation {id}"}
   ]
 }
 ```

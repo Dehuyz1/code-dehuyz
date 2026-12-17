@@ -170,3 +170,17 @@ func TestReadAgy(t *testing.T) {
 		t.Fatal("no history file should give nil")
 	}
 }
+
+// A session started by a message from another session is titled by the message, not its header.
+func TestShortTitleSkipsChatHeader(t *testing.T) {
+	for in, want := range map[string]string{
+		"[pesan dari luar sesi]\nTes fitur chat":                                        "Tes fitur chat",
+		"[pesan dari sesi \"x\" (omp-a, omp) di project p — balas: ...]\nBerapa 17+25?": "Berapa 17+25?",
+		"[pesan dari luar sesi]":                                                        "",
+		"[catatan] biasa\nbaris 2":                                                      "[catatan] biasa baris 2",
+	} {
+		if got := shortTitle(in); got != want {
+			t.Errorf("shortTitle(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

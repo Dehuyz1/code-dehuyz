@@ -32,6 +32,9 @@ func ClaudeDirName(projectPath string) string {
 const titleRunes = 60
 
 func shortTitle(s string) string {
+	if strings.HasPrefix(s, "[pesan dari ") { // header added by chat between sessions (chat.go)
+		_, s, _ = strings.Cut(s, "\n")
+	}
 	s = strings.Join(strings.Fields(s), " ")
 	if r := []rune(s); len(r) > titleRunes {
 		return string(r[:titleRunes])
