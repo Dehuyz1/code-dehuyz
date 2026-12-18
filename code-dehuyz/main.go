@@ -103,6 +103,7 @@ func serve(cfg *Config, auth *Auth, tm Mux, launch *launcher) error {
 	mux.HandleFunc("/api/system", srv.handleSystem)
 	mux.HandleFunc("/api/local/sessions", srv.handleLocalSessions)
 	mux.HandleFunc("/api/local/send", srv.handleLocalSend)
+	mux.HandleFunc("/api/local/password", srv.handleLocalPassword)
 	if launch != nil {
 		mux.HandleFunc("/auth", srv.handleAuthLink)
 		mux.HandleFunc("/api/local/launch", srv.handleLaunch)

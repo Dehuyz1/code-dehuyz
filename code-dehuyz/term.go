@@ -11,7 +11,7 @@ import (
 // handleTerm bridges a WebSocket to an attached session pane.
 // Binary frames carry raw terminal bytes both ways; text frames are control JSON.
 func (s *Server) handleTerm(w http.ResponseWriter, r *http.Request) {
-	if r.Header.Get("Origin") != s.cfg.Origin {
+	if !s.cfg.originOK(r.Header.Get("Origin")) {
 		http.Error(w, "bad origin", http.StatusForbidden)
 		return
 	}

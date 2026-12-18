@@ -5,6 +5,7 @@ package main
 // Built with -H windowsgui so Explorer's "Buka di code" flashes no console window.
 
 import (
+	"bufio"
 	"bytes"
 	"crypto/rand"
 	"encoding/hex"
@@ -63,8 +64,13 @@ func main() {
 		if cfg, _, err = loadLocalConfig(); err == nil {
 			err = runChatCLI(args, "http://"+localAddr, cfg.Secret)
 		}
+	case "password":
+		var cfg *Config
+		if cfg, _, err = loadLocalConfig(); err == nil {
+			err = setPassword(cfg)
+		}
 	case "help", "-h", "--help", "/?":
-		say("Pakai:\n  code [folder]    buka folder (default: folder sekarang)\n  code stop        matikan server lokal (semua sesi ikut berhenti)\n  code install     pasang ke PATH + menu klik kanan Explorer\n  code uninstall   lepas dari PATH + menu Explorer\n  code sessions    daftar sesi aktif\n  code send <sesi> <teks>   kirim pesan ke sesi aktif (teks \"-\" = dari stdin)\n")
+		say("Pakai:\n  code [folder]    buka folder (default: folder sekarang)\n  code stop        matikan server lokal (semua sesi ikut berhenti)\n  code install     pasang ke PATH + menu klik kanan Explorer\n  code uninstall   lepas dari PATH + menu Explorer\n  code sessions    daftar sesi aktif\n  code send <sesi> <teks>   kirim pesan ke sesi aktif (teks \"-\" = dari stdin)\n  code password    buat password login (untuk buka dari HP lewat Tailscale)\n")
 	default:
 		err = openFolder(cmd)
 	}
@@ -445,4 +451,54 @@ func copyFile(src, dst string) error {
 		return err
 	}
 	return out.Close()
+}
+
+// setPassword sets the login password used from other devices (e.g. the phone over
+// tailscale serve). A piped line is used as is; otherwise a random one is printed once.
+// It never reads the keyboard: PowerShell does not wait for this GUI-subsystem exe.
+func setPassword(cfg *Config) error {
+	pw, generated := "", false
+	if h, err := windows.GetStdHandle(windows.STD_INPUT_HANDLE); err == nil && h != 0 {
+		if t, _ := windows.GetFileType(h); t == windows.FILE_TYPE_PIPE || t == windows.FILE_TYPE_DISK {
+			line, _ := bufio.NewReader(os.Stdin).ReadString('\n')
+			pw = strings.TrimRight(line, "\r\n")
+		}
+	}
+	if pw == "" {
+		pw, generated = randomPassword(), true
+	}
+	body, _ := json.Marshal(map[string]string{"password": pw})
+	resp, err := localPost(cfg, "/api/local/password", body)
+	if err != nil {
+		if isConnRefused(err) {
+			return errors.New("server lokal tidak jalan; buka dulu dengan `code`")
+		}
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusNoContent {
+		data, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+		return fmt.Errorf("server menolak (%d): %s", resp.StatusCode, strings.TrimSpace(string(data)))
+	}
+	msg := "Password login sudah diganti. Semua browser ter-logout; buka lagi di PC dengan `code`.\n"
+	if generated {
+		msg = "Password login baru (simpan, hanya ditampilkan sekali):\n\n    " + pw + "\n\n" + msg
+	}
+	say(msg)
+	return nil
+}
+
+// randomPassword: 16 characters from an alphabet without look-alikes (80 bits), grouped for typing on a phone.
+func randomPassword() string {
+	const abc = "abcdefghjkmnpqrstuvwxyz123456789" // 32: no i, l, o, 0
+	b := make([]byte, 16)
+	rand.Read(b)
+	var out strings.Builder
+	for i, c := range b {
+		if i > 0 && i%4 == 0 {
+			out.WriteByte('-')
+		}
+		out.WriteByte(abc[int(c)%32])
+	}
+	return out.String()
 }

@@ -118,3 +118,31 @@ func (a *Auth) HandleAccount(w http.ResponseWriter, r *http.Request) {
 	a.setCookie(w, time.Now())
 	writeJSON(w, map[string]bool{"ok": true})
 }
+
+// handleLocalPassword serves POST /api/local/password {"password"} for `code password`:
+// local mode has no known password, so only a command on this machine may set one.
+func (s *Server) handleLocalPassword(w http.ResponseWriter, r *http.Request) {
+	if !s.localOK(r) {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+	var req struct{ Password string }
+	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&req) != nil {
+		http.Error(w, "bad json", http.StatusBadRequest)
+		return
+	}
+	if len([]rune(req.Password)) < minPassword {
+		http.Error(w, "password minimal 10 karakter", http.StatusBadRequest)
+		return
+	}
+	h, err := bcrypt.GenerateFromPassword([]byte(req.Password), bcrypt.DefaultCost)
+	if err != nil {
+		http.Error(w, "password tidak bisa dipakai: "+err.Error(), http.StatusBadRequest)
+		return
+	}
+	if err := s.auth.rotate(h); err != nil {
+		http.Error(w, "gagal menyimpan: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
