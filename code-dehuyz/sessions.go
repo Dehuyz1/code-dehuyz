@@ -161,7 +161,7 @@ func ReadOmp(ompRoot string) map[string][]Session {
 		s := Session{Agent: "omp", Mtime: st.ModTime(), file: f}
 		m := scanNew(f, st.Size(), func(line []byte, m *transcriptMeta) {
 			isMsg := hasType(line, "message")
-			if !hasType(line, "title") && !hasType(line, "session") && !(isMsg && m.First == "") {
+			if !hasType(line, "title") && !hasType(line, "title_change") && !hasType(line, "session") && !(isMsg && m.First == "") {
 				return
 			}
 			var l struct {
@@ -175,7 +175,8 @@ func ReadOmp(ompRoot string) map[string][]Session {
 				return
 			}
 			switch {
-			case l.Type == "title" && l.Title != "": // later titles (renames) win
+			// later titles (renames) win; omp 19.8+ appends title_change and rewrites line 1 in place
+			case (l.Type == "title" || l.Type == "title_change") && l.Title != "":
 				m.Title = l.Title
 			case l.Type == "session":
 				m.ID, m.Cwd = l.ID, l.Cwd

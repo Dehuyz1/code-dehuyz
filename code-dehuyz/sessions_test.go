@@ -144,6 +144,21 @@ func TestOmpLaterTitleWins(t *testing.T) {
 	}
 }
 
+// omp 19.8+ renames by rewriting the padded title line in place and appending title_change.
+func TestOmpTitleChange(t *testing.T) {
+	root := t.TempDir()
+	os.MkdirAll(filepath.Join(root, "s"), 0o700)
+	f := filepath.Join(root, "s", "a.jsonl")
+	appendLines(t, f, `{"type":"title","v":1,"title":"auto","source":"auto"}`, `{"type":"session","id":"o2","cwd":"/q","title":"auto"}`)
+	if s := ReadOmp(root)["/q"]; len(s) != 1 || s[0].Title != "auto" {
+		t.Fatalf("before: %+v", s)
+	}
+	appendLines(t, f, `{"type":"title_change","id":"b1","title":"wasgetbro","source":"user","previousTitle":"auto"}`)
+	if s := ReadOmp(root)["/q"]; len(s) != 1 || s[0].Title != "wasgetbro" {
+		t.Fatalf("after rename: %+v", s)
+	}
+}
+
 func TestReadAgy(t *testing.T) {
 	root := t.TempDir()
 	os.MkdirAll(filepath.Join(root, "conversations"), 0o700)
