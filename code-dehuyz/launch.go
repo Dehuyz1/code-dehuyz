@@ -86,7 +86,7 @@ func (s *Server) handleAuthLink(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Link sudah dipakai atau kedaluwarsa. Jalankan `code` lagi.", http.StatusForbidden)
 		return
 	}
-	s.auth.setCookie(w, now)
+	s.auth.setCookie(w, r, now)
 	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
 

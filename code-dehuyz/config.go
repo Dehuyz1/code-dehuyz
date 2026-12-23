@@ -19,6 +19,7 @@ type Config struct {
 	Listen       string   `json:"listen"`
 	Origin       string   `json:"origin"`
 	Origins      []string `json:"origins,omitempty"` // extra page origins, e.g. https://pc.tailnet.ts.net via tailscale serve
+	LAN          string   `json:"lan,omitempty"`     // extra self-signed HTTPS listener for the home network, e.g. 0.0.0.0:8443
 	ProjectsRoot string   `json:"projects_root"`     // start folder of the project picker
 	ProjectsFile string   `json:"projects_file"`     // hand-picked project list
 	PasteDir     string   `json:"paste_dir"`

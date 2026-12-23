@@ -153,14 +153,14 @@ func (a *Auth) HandleLogin(w http.ResponseWriter, r *http.Request) {
 		renderLogin(w, http.StatusUnauthorized, `<p class="err">Password salah.</p>`)
 		return
 	}
-	a.setCookie(w, now)
+	a.setCookie(w, r, now)
 	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
 
-func (a *Auth) setCookie(w http.ResponseWriter, now time.Time) {
+func (a *Auth) setCookie(w http.ResponseWriter, r *http.Request, now time.Time) {
 	http.SetCookie(w, &http.Cookie{
 		Name: cookieName, Value: a.Sign(now.Add(cookieTTL)), Path: "/",
-		MaxAge: int(cookieTTL.Seconds()), HttpOnly: true, Secure: !a.insecure, SameSite: http.SameSiteStrictMode,
+		MaxAge: int(cookieTTL.Seconds()), HttpOnly: true, Secure: !a.insecure || r.TLS != nil, SameSite: http.SameSiteStrictMode,
 	})
 }
 

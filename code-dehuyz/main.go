@@ -110,5 +110,9 @@ func serve(cfg *Config, auth *Auth, tm Mux, launch *launcher) error {
 		mux.HandleFunc("/api/local/stop", srv.handleStop)
 	}
 	log.Printf("listening on %s", cfg.Listen)
-	return http.ListenAndServe(cfg.Listen, auth.Middleware(mux))
+	h := auth.Middleware(mux)
+	if cfg.LAN != "" {
+		go serveLAN(cfg.LAN, filepath.Join(filepath.Dir(auth.cfgPath), "lan.pem"), h)
+	}
+	return http.ListenAndServe(cfg.Listen, h)
 }

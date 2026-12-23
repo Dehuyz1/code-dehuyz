@@ -115,7 +115,7 @@ func (a *Auth) HandleAccount(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "gagal menyimpan: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
-	a.setCookie(w, time.Now())
+	a.setCookie(w, r, time.Now())
 	writeJSON(w, map[string]bool{"ok": true})
 }
 
