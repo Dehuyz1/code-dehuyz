@@ -36,6 +36,17 @@ term.attachCustomKeyEventHandler((e) => {
   }
   return true;
 });
+// Agents and tmux own the mouse, so a drag never becomes an xterm selection: they send the copied
+// text as OSC 52 instead. Write only; a "?" query must never leak the clipboard to the terminal.
+term.parser.registerOscHandler(52, (data) => {
+  const b64 = data.slice(data.indexOf(';') + 1);
+  if (!b64 || b64 === '?') return true;
+  let text;
+  try { text = new TextDecoder().decode(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))); } catch { return true; }
+  (navigator.clipboard?.writeText(text) ?? Promise.reject())
+    .then(() => toast('Disalin'), () => toast('Browser menolak menyalin. Coba Shift + drag, lalu Ctrl+C.'));
+  return true;
+});
 term.onData((d) => send(d));
 term.onBinary((d) => send(Uint8Array.from(d, (c) => c.charCodeAt(0))));
 

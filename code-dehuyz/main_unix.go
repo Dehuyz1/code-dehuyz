@@ -59,5 +59,8 @@ func main() {
 	if err := os.WriteFile(conf, tmuxConf, 0o644); err != nil {
 		log.Fatal(err)
 	}
-	log.Fatal(serve(cfg, auth, &Tmux{Socket: "codedeck", Conf: conf}, nil))
+	tm := &Tmux{Socket: "codedeck", Conf: conf}
+	// tmux reads its conf only when its server starts, and that server outlives our restarts
+	tm.cmd("set-option", "-s", "set-clipboard", "on").Run() // fails harmlessly when no server runs yet
+	log.Fatal(serve(cfg, auth, tm, nil))
 }
