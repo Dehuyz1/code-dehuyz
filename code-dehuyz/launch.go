@@ -19,10 +19,11 @@ import (
 const launchTTL = time.Minute
 
 type launcher struct {
-	stop   func()                         // shuts the server down (code stop)
-	prep   func(agent, cmd string) string // optional: last changes to a session's command
-	mu     sync.Mutex
-	tokens map[string]time.Time
+	stop    func()                         // shuts the server down (code stop)
+	prep    func(agent, cmd string) string // optional: last changes to a session's command
+	missing func() []string                // optional: agents whose CLI is not installed yet
+	mu      sync.Mutex
+	tokens  map[string]time.Time
 }
 
 func launchKey(secret string) string {
@@ -84,7 +85,7 @@ func (s *Server) handleAuthLink(w http.ResponseWriter, r *http.Request) {
 	s.launch.mu.Unlock()
 	now := time.Now()
 	if !ok || now.After(exp) {
-		http.Error(w, "Link sudah dipakai atau kedaluwarsa. Jalankan `code` lagi.", http.StatusForbidden)
+		http.Error(w, "Link sudah dipakai atau kedaluwarsa. Buka lagi aplikasinya di PC.", http.StatusForbidden)
 		return
 	}
 	s.auth.setCookie(w, r, now)

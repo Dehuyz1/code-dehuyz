@@ -30,7 +30,8 @@ type projectJSON struct {
 type projectsJSON struct {
 	Agents     []string            `json:"agents"`
 	AgentFlags map[string][]string `json:"agentFlags"`
-	Home       string              `json:"home"` // where the folder picker starts
+	Missing    []string            `json:"agentsMissing"` // not installed: the first session installs them
+	Home       string              `json:"home"`          // where the folder picker starts
 	Projects   []projectJSON       `json:"projects"`
 }
 
@@ -75,6 +76,9 @@ func (s *Server) listProjects() projectsJSON {
 	for _, a := range s.cfg.Agents {
 		res.Agents = append(res.Agents, a.Name)
 		res.AgentFlags[a.Name] = a.Flags
+	}
+	if s.launch != nil && s.launch.missing != nil {
+		res.Missing = s.launch.missing()
 	}
 	for _, path := range s.projects.List() {
 		p := projectJSON{Name: filepath.Base(path), Path: path, Sessions: []Session{}}

@@ -1,6 +1,6 @@
 package main
 
-// Windows local mode: `code [folder]` starts a background server on 127.0.0.1 (if needed),
+// Windows local mode: `dehuyz [folder]` starts a background server on 127.0.0.1 (if needed),
 // adds the folder as a project and opens it in a Chrome/Edge app window.
 // Built with -H windowsgui so Explorer's "Buka di code" flashes no console window.
 
@@ -31,7 +31,8 @@ import (
 const (
 	localAddr = "127.0.0.1:8170"
 	appName   = "code-dehuyz"
-	menuLabel = "Buka di code"
+	menuLabel = "Buka di dehuyz"
+	exeName   = "dehuyz.exe" // not "code": that is VS Code's command
 )
 
 var (
@@ -70,7 +71,17 @@ func main() {
 			err = setPassword(cfg)
 		}
 	case "help", "-h", "--help", "/?":
-		say("Pakai:\n  code [folder]    buka folder (default: folder sekarang)\n  code stop        matikan server lokal (semua sesi ikut berhenti)\n  code install     pasang ke PATH + menu klik kanan Explorer\n  code uninstall   lepas dari PATH + menu Explorer\n  code sessions    daftar sesi aktif\n  code send <sesi> <teks>   kirim pesan ke sesi aktif (teks \"-\" = dari stdin)\n  code password    buat password login (untuk buka dari HP lewat Tailscale)\n")
+		say(strings.ReplaceAll("Pakai:\n  {cli} [folder]    buka folder (default: folder sekarang)\n  {cli} stop        matikan server lokal (semua sesi ikut berhenti)\n  {cli} install     pasang: shortcut, PATH dan menu klik kanan Explorer\n  {cli} uninstall   lepas shortcut, PATH dan menu Explorer\n  {cli} sessions    daftar sesi aktif\n  {cli} send <sesi> <teks>   kirim pesan ke sesi aktif (teks \"-\" = dari stdin)\n  {cli} password    buat password login (untuk buka dari HP)\n", "{cli}", cliName()))
+	case "":
+		if hasConsole {
+			err = openFolder(".")
+			break
+		}
+		// double-clicked: offer to install, then open without turning the exe's folder into a project
+		var moved bool
+		if moved, err = offerInstall(); err == nil && !moved {
+			err = openApp("")
+		}
 	default:
 		err = openFolder(cmd)
 	}
@@ -114,7 +125,7 @@ func fail(err error) {
 }
 
 func box(msg string, flags uintptr) uintptr {
-	t, _ := windows.UTF16PtrFromString(appName)
+	t, _ := windows.UTF16PtrFromString("dehuyz")
 	m, _ := windows.UTF16PtrFromString(msg)
 	r, _, _ := procMessageBox.Call(0, uintptr(unsafe.Pointer(m)), uintptr(unsafe.Pointer(t)), flags)
 	return r
@@ -143,10 +154,10 @@ func loadLocalConfig() (*Config, string, error) {
 			PasteDir:     filepath.Join(os.TempDir(), appName+"-paste"),
 			PasswordHash: string(h), Secret: hex.EncodeToString(b),
 			Agents: []Agent{
-				// user's choice (2026-12-17): local Claude always skips permission prompts
-				{Name: "claude", New: "claude --dangerously-skip-permissions", Resume: "claude --dangerously-skip-permissions --resume {id}", Sessions: "claude", Flags: []string{"--chrome"}},
+				// new PCs start with permission prompts on; skipping them is a checkbox in "opsi…"
+				{Name: "claude", New: "claude", Resume: "claude --resume {id}", Sessions: "claude", Flags: []string{"--chrome", "--dangerously-skip-permissions"}},
 				{Name: "omp", New: "omp", Resume: "omp --resume {id}", Sessions: "omp"},
-				{Name: "agy", New: "agy --dangerously-skip-permissions", Resume: "agy --dangerously-skip-permissions --conversation {id}", Sessions: "agy"},
+				{Name: "agy", New: "agy", Resume: "agy --conversation {id}", Sessions: "agy", Flags: []string{"--dangerously-skip-permissions"}},
 			},
 		}
 		data, _ := json.MarshalIndent(cfg, "", "  ")
@@ -187,6 +198,7 @@ func runServer() error {
 	if err != nil {
 		return err
 	}
+	l.missing = func() []string { return missingCLIs(cfg.Agents) }
 	l.prep = func(agent, cmd string) string { return prepareAgent(home, agent, cmd) }
 	// Bypass: a fresh Windows blocks the .ps1 shims npm makes for the agents
 	return serve(cfg, auth, NewConMux(shell, "-NoLogo", "-ExecutionPolicy", "Bypass", "-Command"), l)
@@ -217,9 +229,6 @@ func realPath(dir string) string {
 }
 
 func openFolder(arg string) error {
-	if arg == "" {
-		arg = "."
-	}
 	dir, err := filepath.Abs(arg)
 	if err != nil {
 		return err
@@ -231,7 +240,11 @@ func openFolder(arg string) error {
 	if !st.IsDir() {
 		dir = filepath.Dir(dir)
 	}
-	dir = realPath(dir)
+	return openApp(realPath(dir))
+}
+
+// openApp shows the app window, starting the server if needed; dir, if any, becomes a project.
+func openApp(dir string) error {
 	cfg, _, err := loadLocalConfig()
 	if err != nil {
 		return err
@@ -341,20 +354,34 @@ func installDir() string { return filepath.Join(os.Getenv("LOCALAPPDATA"), "Prog
 var menuKeys = []string{`Software\Classes\Directory\shell\` + appName, `Software\Classes\Directory\Background\shell\` + appName}
 
 func install() error {
-	exe, err := os.Executable()
+	dst, err := installFiles()
 	if err != nil {
 		return err
 	}
-	dst := filepath.Join(installDir(), "code.exe")
+	say("Terpasang di " + dst + "\n" +
+		"- Shortcut dehuyz ada di Desktop dan Start Menu\n" +
+		"- Terminal baru: dehuyz .\n" +
+		"- Explorer: klik kanan folder > " + menuLabel + " (Windows 11: Show more options)\n" +
+		"Kalau server lama masih jalan, jalankan `" + cliName() + " stop` dulu agar versi baru dipakai.\n")
+	return nil
+}
+
+// installFiles copies this exe to installDir and adds PATH, the Explorer menu and shortcuts.
+func installFiles() (string, error) {
+	exe, err := os.Executable()
+	if err != nil {
+		return "", err
+	}
+	dst := installedExe()
 	if !strings.EqualFold(filepath.Clean(exe), dst) {
 		if err := os.MkdirAll(installDir(), 0o755); err != nil {
-			return err
+			return "", err
 		}
 		// a running server locks code.exe, but Windows lets us rename it out of the way
 		os.Remove(dst + ".old")
 		os.Rename(dst, dst+".old")
 		if err := copyFile(exe, dst); err != nil {
-			return err
+			return "", err
 		}
 	}
 	if err := editUserPath(func(parts []string) []string {
@@ -365,28 +392,28 @@ func install() error {
 		}
 		return append(parts, installDir())
 	}); err != nil {
-		return err
+		return "", err
+	}
+	ico := filepath.Join(installDir(), "dehuyz.ico")
+	if err := os.WriteFile(ico, appIcon, 0o644); err != nil {
+		return "", err
 	}
 	for _, base := range menuKeys {
 		k, _, err := registry.CreateKey(registry.CURRENT_USER, base, registry.SET_VALUE)
 		if err != nil {
-			return err
+			return "", err
 		}
 		k.SetStringValue("", menuLabel)
-		k.SetStringValue("Icon", dst)
+		k.SetStringValue("Icon", ico)
 		k.Close()
 		c, _, err := registry.CreateKey(registry.CURRENT_USER, base+`\command`, registry.SET_VALUE)
 		if err != nil {
-			return err
+			return "", err
 		}
 		c.SetStringValue("", `"`+dst+`" "%V"`)
 		c.Close()
 	}
-	say("Terpasang di " + dst + "\n" +
-		"- Buka terminal baru, lalu ketik: code .\n" +
-		"- Explorer: klik kanan folder > " + menuLabel + " (Windows 11: Show more options)\n" +
-		"Kalau server lama masih jalan, jalankan `code stop` dulu agar versi baru dipakai.\n")
-	return nil
+	return dst, shortcuts(dst, ico)
 }
 
 func uninstall() error {
@@ -405,7 +432,10 @@ func uninstall() error {
 	}); err != nil {
 		return err
 	}
-	say("PATH dan menu Explorer sudah dilepas.\nFile program (" + installDir() + ") dan data (" + dataDir() + ") tidak dihapus.\n")
+	if err := shortcuts("", ""); err != nil {
+		return err
+	}
+	say("Shortcut, PATH dan menu Explorer sudah dilepas.\nFile program (" + installDir() + ") dan data (" + dataDir() + ") tidak dihapus.\n")
 	return nil
 }
 
@@ -480,7 +510,7 @@ func setPassword(cfg *Config) error {
 	resp, err := localPost(cfg, "/api/local/password", body)
 	if err != nil {
 		if isConnRefused(err) {
-			return errors.New("server lokal tidak jalan; buka dulu dengan `code`")
+			return errors.New("server lokal tidak jalan; buka dulu dengan `" + cliName() + "`")
 		}
 		return err
 	}
@@ -489,7 +519,7 @@ func setPassword(cfg *Config) error {
 		data, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
 		return fmt.Errorf("server menolak (%d): %s", resp.StatusCode, strings.TrimSpace(string(data)))
 	}
-	msg := "Password login sudah diganti. Semua browser ter-logout; buka lagi di PC dengan `code`.\n"
+	msg := "Password login sudah diganti. Semua browser ter-logout; buka lagi di PC dengan `" + cliName() + "`.\n"
 	if generated {
 		msg = "Password login baru (simpan, hanya ditampilkan sekali):\n\n    " + pw + "\n\n" + msg
 	}

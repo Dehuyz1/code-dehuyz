@@ -69,6 +69,8 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 .Empty { position: absolute; inset: 0; z-index: 5; display: grid; place-content: center; grid-template-columns: minmax(0, 46ch); gap: 2px; padding: 24px; text-align: center; background: #0a0a0a; }
 .Empty[hidden] { display: none; }
 .Empty p { margin: 0; }
+.Start { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 12px 0; }
+.Start:empty { display: none; }
 
 .Input { border-top: 1px solid var(--line); background: var(--panel); padding: 8px; display: grid; gap: 8px; }
 .Input[hidden] { display: none; }

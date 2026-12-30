@@ -1,3 +1,4 @@
 .superpowers/
 *.local.json
 dev.json
+.impeccable/

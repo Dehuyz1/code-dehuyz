@@ -336,6 +336,7 @@ function render() {
   const d = state.data;
   if (!d) return;
   $('projects-empty').hidden = d.projects.length > 0;
+  renderStart(d);
   const q = $('filter').value.trim().toLowerCase();
   const ul = $('projects');
   const scroll = ul.scrollTop;
@@ -367,7 +368,7 @@ function render() {
 
     const agents = el('div', { className: 'Agents', hidden: !state.addOpen.has(p.path) });
     for (const a of d.agents) {
-      agents.append(el('button', { type: 'button', textContent: '+ ' + a, onclick: () => { state.addOpen.delete(p.path); openSession(p.path, a, '', `${p.name} · ${a} · baru`); } }));
+      agents.append(el('button', { type: 'button', textContent: '+ ' + a, title: missing(a) ? a + ' belum terpasang: dipasang dulu, lalu terbuka' : 'Sesi baru ' + a, onclick: () => { state.addOpen.delete(p.path); openSession(p.path, a, '', `${p.name} · ${a} · baru`); } }));
     }
     agents.append(el('button', { type: 'button', className: 'Agents-opts', textContent: 'opsi…', title: 'Sesi baru dengan flag tambahan, mis. --chrome', onclick: () => openOpts(p) }));
     li.append(agents);
@@ -382,6 +383,31 @@ function render() {
     ul.append(li);
   }
   ul.scrollTop = scroll;
+}
+
+const missing = (a) => !!state.data?.agentsMissing?.includes(a);
+// The main area walks a new user through it: pick a folder, then pick an agent.
+function renderStart(d) {
+  if ($('empty').hidden) return;
+  const p = d.projects.find((x) => x.path === state.newProject) || (d.projects.length === 1 ? d.projects[0] : null);
+  // the 5 s refresh must not replace a button under the user's finger or keyboard focus
+  const key = JSON.stringify([d.projects.length > 0, p?.path, d.agents, d.agentsMissing]);
+  if (state.startKey === key) return;
+  state.startKey = key;
+  const text = $('empty-text'), box = $('start'), note = $('start-note');
+  note.hidden = true;
+  if (!d.projects.length) {
+    text.replaceChildren(el('b', { textContent: 'Mulai dari folder project.' }), ' Pilih folder tempat Claude, omp, atau agy akan bekerja.');
+    box.replaceChildren(el('button', { className: 'Btn Btn-primary', type: 'button', textContent: 'Pilih folder', onclick: () => $('add-project').click() }));
+  } else if (p) {
+    text.replaceChildren('Mulai sesi baru di ', el('b', { textContent: p.name }), ' dengan:');
+    box.replaceChildren(...d.agents.map((a) => el('button', { className: 'Btn', type: 'button', textContent: a + (missing(a) ? ' · belum terpasang' : ''), onclick: () => openSession(p.path, a, '', `${p.name} · ${a} · baru`) })));
+    note.hidden = !d.agents.some(missing);
+    note.textContent = 'Yang belum terpasang akan dipasang dulu dari situs resminya, lalu langsung terbuka.';
+  } else {
+    text.replaceChildren(el('b', { textContent: 'Pilih sesi' }), ' di sidebar, atau tekan ', el('b', { textContent: '+' }), ' pada project untuk sesi baru.');
+    box.replaceChildren();
+  }
 }
 
 function sessionRow(p, s) {
@@ -414,7 +440,7 @@ $('filter').addEventListener('input', render);
 async function removeProject(path) {
   try {
     await api('/api/projects?path=' + encodeURIComponent(path), { method: 'DELETE' });
-    toast('Project dihapus dari daftar. File di VPS tidak disentuh.');
+    toast('Project dihapus dari daftar. File-nya tidak disentuh.');
     refresh();
   } catch (e) { toast(e.message); }
 }
@@ -578,6 +604,7 @@ $('picker-add').onclick = async () => {
     const r = await api('/api/projects', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path }) });
     picker.close();
     state.collapsed.delete(r.path);
+    state.newProject = r.path;
     toast('Project ditambahkan: ' + base(r.path));
     await refresh();
   } catch (e) { pickErr(e.message); }
@@ -744,7 +771,7 @@ async function loadSystem() {
     meter('sys-mem', r.mem_used / r.mem_total * 100, `${size(r.mem_used)} / ${size(r.mem_total)}`);
     meter('sys-disk', r.disk_used / r.disk_total * 100, `${size(r.disk_used)} / ${size(r.disk_total)}`);
     $('sys-line').textContent = `Load ${r.load.map((x) => x.toFixed(2)).join(' · ')}  ·  nyala ${uptime(r.uptime)}  ·  ${r.sessions} sesi aktif`;
-  } catch (e) { if (e.message !== 'login') $('sys-line').textContent = 'Gagal membaca kondisi VPS: ' + e.message; }
+  } catch (e) { if (e.message !== 'login') $('sys-line').textContent = 'Gagal membaca kondisi sistem: ' + e.message; }
 }
 $('open-settings').onclick = () => {
   closeDrawer();

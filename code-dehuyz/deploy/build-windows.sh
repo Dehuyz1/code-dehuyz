@@ -1,8 +1,9 @@
 #!/bin/sh
-# Build the Windows local app: dist/code.exe (GUI subsystem: no console flash from Explorer).
-# Then run `dist/code.exe install` once; afterwards `code .` in any terminal.
+# Build the Windows local app: dist/dehuyz.exe (GUI subsystem: no console flash from Explorer).
+# Double-click it to install. dist/code.exe is the same file under the old name (this PC uses that path).
 set -e
 cd "$(dirname "$0")/.."
 GOOS=windows GOARCH=amd64 GOTOOLCHAIN=local go test -count=1 ./...
-GOOS=windows GOARCH=amd64 GOTOOLCHAIN=local go build -trimpath -ldflags "-H=windowsgui -s -w" -o dist/code.exe .
-echo "built dist/code.exe"
+GOOS=windows GOARCH=amd64 GOTOOLCHAIN=local go build -trimpath -ldflags "-H=windowsgui -s -w" -o dist/dehuyz.exe .
+cp dist/dehuyz.exe dist/code.exe
+echo "built dist/dehuyz.exe"

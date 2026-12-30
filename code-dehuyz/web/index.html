@@ -55,7 +55,7 @@
           </div>
           <div class="Empty-side" id="projects-empty" hidden>
             <p><b>Belum ada project.</b></p>
-            <p class="Muted">Tambahkan folder project di VPS, lalu mulai sesi Claude atau omp di dalamnya.</p>
+            <p class="Muted">Tambahkan folder project, lalu mulai sesi di dalamnya.</p>
           </div>
           <ul class="Projects" id="projects"></ul>
         </section>
@@ -91,8 +91,10 @@
     </header>
     <div class="Term" id="term">
       <div class="Empty" id="empty">
-        <p><b>Pilih sesi</b> di sidebar, atau tekan <b>+</b> pada project untuk sesi baru.</p>
-        <p class="Muted">Screenshot bisa langsung di-paste (Ctrl+V) atau di-drop ke terminal.</p>
+        <p id="empty-text"></p>
+        <div class="Start" id="start"></div>
+        <p class="Muted" id="start-note" hidden></p>
+        <p class="Muted" id="empty-tip">Screenshot bisa langsung di-paste (Ctrl+V) atau di-drop ke terminal.</p>
       </div>
     </div>
     <form class="Input" id="input" hidden>
@@ -123,7 +125,7 @@
       <button class="Icon" value="cancel" formnovalidate aria-label="Tutup"><svg><use href="#i-x"/></svg></button>
     </header>
     <label class="Field">
-      <span>Folder di VPS</span>
+      <span>Folder</span>
       <div class="Path-row">
         <button type="button" class="Icon" id="picker-up" aria-label="Folder induk"><svg><use href="#i-up"/></svg></button>
         <input id="picker-path" autocomplete="off" spellcheck="false" placeholder="/home/project/app">
@@ -204,7 +206,7 @@
     </header>
 
     <section class="Set" aria-labelledby="sys-title">
-      <h3 id="sys-title">Kondisi VPS <span class="Muted" id="sys-host"></span></h3>
+      <h3 id="sys-title">Kondisi sistem <span class="Muted" id="sys-host"></span></h3>
       <dl class="Meters" id="sys">
         <div class="Meter"><dt>CPU</dt><dd><span class="Bar"><i id="sys-cpu-bar"></i></span><span id="sys-cpu">…</span></dd></div>
         <div class="Meter"><dt>RAM</dt><dd><span class="Bar"><i id="sys-mem-bar"></i></span><span id="sys-mem">…</span></dd></div>
