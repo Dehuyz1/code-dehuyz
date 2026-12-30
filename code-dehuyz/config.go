@@ -26,7 +26,8 @@ type Config struct {
 	PasswordHash string   `json:"password_hash"`
 	Secret       string   `json:"secret"`
 	Agents       []Agent  `json:"agents"`
-	Insecure     bool     `json:"insecure"` // dev only: cookie without Secure (plain http on 127.0.0.1)
+	NoUpdate     bool     `json:"no_update,omitempty"` // Windows app: never update itself
+	Insecure     bool     `json:"insecure"`            // dev only: cookie without Secure (plain http on 127.0.0.1)
 }
 
 func LoadConfig(path string) (*Config, error) {

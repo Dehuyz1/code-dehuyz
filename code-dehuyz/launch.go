@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"net"
 	"net/http"
 	"sync"
 	"time"
@@ -19,9 +20,11 @@ import (
 const launchTTL = time.Minute
 
 type launcher struct {
-	ready   func()                         // optional: runs once the server accepts connections
+	ready   func(net.Listener)             // optional: runs once the server accepts connections
 	stop    func()                         // shuts the server down (code stop)
 	prep    func(agent, cmd string) string // optional: last changes to a session's command
+	update  func() (current, ready int)    // optional: this version, and a downloaded one or 0
+	install func()                         // installs the ready update now, closing every session
 	missing func() []string                // optional: agents whose CLI is not installed yet
 	mu      sync.Mutex
 	tokens  map[string]time.Time
@@ -91,6 +94,24 @@ func (s *Server) handleAuthLink(w http.ResponseWriter, r *http.Request) {
 	}
 	s.auth.setCookie(w, r, now)
 	http.Redirect(w, r, "/", http.StatusSeeOther)
+}
+
+// handleUpdate: POST installs the downloaded update now; the page asked about open sessions first.
+func (s *Server) handleUpdate(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	if s.launch.update == nil {
+		http.Error(w, "tidak ada update", http.StatusConflict)
+		return
+	}
+	if _, ready := s.launch.update(); ready == 0 {
+		http.Error(w, "tidak ada update", http.StatusConflict)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+	go s.launch.install()
 }
 
 func (s *Server) handleStop(w http.ResponseWriter, r *http.Request) {

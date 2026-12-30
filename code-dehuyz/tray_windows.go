@@ -16,8 +16,8 @@ import (
 // right-click for the menu.
 
 const (
-	wmTray             = 0x8000 + 1 // WM_APP+1: our icon's mouse events
-	trayOpen, trayQuit = 1, 2
+	wmTray                                             = 0x8000 + 1 // WM_APP+1: our icon's mouse events
+	trayOpen, trayQuit, trayUpdate, trayAuto, trayInfo = 1, 2, 3, 4, 5
 )
 
 var (
@@ -78,6 +78,8 @@ type tray struct {
 	active   func() int // running sessions
 	open     func()
 	quit     func()
+	update   func() int // downloaded version waiting to be installed, or 0
+	install  func()
 	recreate uint32 // Explorer restarted and lost every icon
 }
 
@@ -181,6 +183,16 @@ func (t *tray) menu(hwnd uintptr) {
 	item(0x1, 0, fmt.Sprintf("%d sesi aktif", n)) // MF_GRAYED
 	item(0x800, 0, "")                            // MF_SEPARATOR
 	item(0, trayOpen, "Buka dehuyz")
+	if t.update() != 0 {
+		item(0, trayUpdate, "Pasang versi baru")
+	}
+	var on uintptr
+	if autostart() {
+		on = 0x8 // MF_CHECKED
+	}
+	item(on, trayAuto, "Nyalakan bersama Windows")
+	item(0, trayInfo, "Salin info masalah")
+	item(0x800, 0, "")
 	item(0, trayQuit, "Keluar")
 	var p point
 	procCursorPos.Call(uintptr(unsafe.Pointer(&p)))
@@ -189,6 +201,25 @@ func (t *tray) menu(hwnd uintptr) {
 	switch cmd {
 	case trayOpen:
 		go t.open()
+	case trayUpdate:
+		go func() {
+			n := t.active()
+			if n == 0 || box(fmt.Sprintf("Masih ada %d sesi aktif. Memasang versi baru akan menutup semuanya.\n\nPasang sekarang?", n), 0x04|0x30) == 6 {
+				t.install()
+			}
+		}()
+	case trayAuto:
+		if err := setAutostart(!autostart()); err != nil {
+			log.Printf("autostart: %v", err)
+		}
+	case trayInfo:
+		go func() {
+			if err := copyText(troubleInfo()); err != nil {
+				box("Gagal menyalin: "+err.Error(), 0x10) // MB_ICONERROR
+				return
+			}
+			box("Info masalah sudah disalin.\n\nTempel (Ctrl+V) di chat ke orang yang memberimu aplikasi ini. Isinya versi aplikasi, versi Windows, dan catatan error; tidak ada password atau isi percakapan.", 0x40) // MB_ICONINFORMATION
+		}()
 	case trayQuit:
 		go func() { // a box here would block the icon's own thread
 			if q := quitQuestion(t.active()); q == "" || box(q, 0x04|0x30) == 6 { // MB_YESNO|MB_ICONWARNING

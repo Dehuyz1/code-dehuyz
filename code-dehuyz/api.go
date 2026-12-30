@@ -31,7 +31,9 @@ type projectsJSON struct {
 	Agents     []string            `json:"agents"`
 	AgentFlags map[string][]string `json:"agentFlags"`
 	Missing    []string            `json:"agentsMissing"` // not installed: the first session installs them
-	Home       string              `json:"home"`          // where the folder picker starts
+	Version    int                 `json:"version,omitempty"`
+	Update     int                 `json:"update,omitempty"` // downloaded version waiting to be installed
+	Home       string              `json:"home"`             // where the folder picker starts
 	Projects   []projectJSON       `json:"projects"`
 }
 
@@ -76,6 +78,9 @@ func (s *Server) listProjects() projectsJSON {
 	for _, a := range s.cfg.Agents {
 		res.Agents = append(res.Agents, a.Name)
 		res.AgentFlags[a.Name] = a.Flags
+	}
+	if s.launch != nil && s.launch.update != nil {
+		res.Version, res.Update = s.launch.update()
 	}
 	if s.launch != nil && s.launch.missing != nil {
 		res.Missing = s.launch.missing()

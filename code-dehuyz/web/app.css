@@ -203,6 +203,11 @@ a.File { grid-template-columns: 18px 1fr auto 18px; }
 .Opts-row input { width: 16px; height: 16px; margin: 0; }
 
 .Side-foot { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 8px; border-top: 1px solid var(--line); }
+.Start-agent { width: 260px; flex-direction: column; align-items: flex-start; gap: 2px; height: auto; padding: 10px 14px; text-align: left; white-space: normal; }
+.Start-agent .Muted { font-size: 13px; font-weight: 400; }
+.Help p { margin: 0 0 8px; color: var(--text); }
+.Side-update { grid-column: 1 / -1; width: 100%; }
+.Side-update[hidden] { display: none; }
 .Side-settings { width: 100%; justify-content: flex-start; background: none; border-color: transparent; color: var(--muted); }
 .Side-settings:hover { color: var(--text); background: var(--raise); border-color: transparent; }
 .Btn-danger { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 45%, transparent); }

@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"os/exec"
@@ -58,6 +59,8 @@ func main() {
 	switch cmd {
 	case "serve":
 		err = runServer()
+	case "version":
+		fmt.Println(version)
 	case "stop":
 		err = stopServer()
 	case "install":
@@ -121,7 +124,7 @@ func say(msg string) {
 
 func fail(err error) {
 	if hasConsole {
-		fmt.Fprintf(os.Stderr, "\ncode: %v\n", err)
+		fmt.Fprintf(os.Stderr, "\n%s: %v\n", cliName(), err)
 	} else {
 		box(err.Error(), 0x10) // MB_ICONERROR
 	}
@@ -181,7 +184,7 @@ func runServer() error {
 	if err != nil {
 		return err
 	}
-	logf, err := os.OpenFile(filepath.Join(dataDir(), "server.log"), os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	logf, err := os.OpenFile(filepath.Join(dataDir(), "server.log"), os.O_CREATE|os.O_WRONLY|os.O_TRUNC|os.O_APPEND, 0o600)
 	if err == nil {
 		log.SetOutput(logf)
 	}
@@ -210,14 +213,37 @@ func runServer() error {
 		os.Exit(0) // the jobs close with the process and take every agent with them
 	}
 	l := newLauncher(t.quit)
-	l.ready = t.run
+	exe, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	u := &updater{exe: exe, dir: filepath.Join(dataDir(), "update"), mux: mux, addr: cfg.Listen}
+	l.ready = func(ln net.Listener) {
+		u.stop = func() { ln.Close(); t.remove() }
+		if myVersion() > 0 && !cfg.NoUpdate {
+			go u.loop()
+		}
+		t.run()
+	}
+	l.update = func() (int, int) { return myVersion(), u.pending() }
+	l.install = func() {
+		if err := u.apply(true); err != nil {
+			log.Printf("update: %v", err)
+			box("Update gagal dipasang: "+err.Error(), 0x10) // MB_ICONERROR
+		}
+	}
+	t.update, t.install = u.pending, l.install
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return err
 	}
 	l.missing = func() []string { return missingCLIs(cfg.Agents) }
 	l.prep = func(agent, cmd string) string { return prepareAgent(home, agent, cmd) }
-	return serve(cfg, auth, mux, l)
+	err = serve(cfg, auth, mux, l)
+	if errors.Is(err, net.ErrClosed) { // the updater closed the listener and ends this process itself
+		select {}
+	}
+	return err
 }
 
 // realPath returns the folder with its on-disk letter case, so "d:\proj" and "D:\Proj"
@@ -316,15 +342,23 @@ func startServer() error {
 	if err != nil {
 		return err
 	}
+	p, err := spawnServer(exe)
+	if err != nil {
+		return err
+	}
+	return p.Release()
+}
+
+func spawnServer(exe string) (p *os.Process, err error) {
 	const breakaway = 0x01000000 // CREATE_BREAKAWAY_FROM_JOB: survive terminals that kill their job on close
 	for _, extra := range []uint32{breakaway, 0} {
 		cmd := exec.Command(exe, "serve")
 		cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: windows.CREATE_NEW_PROCESS_GROUP | windows.DETACHED_PROCESS | extra}
 		if err = cmd.Start(); err == nil {
-			return cmd.Process.Release()
+			return cmd.Process, nil
 		}
 	}
-	return err
+	return nil, err
 }
 
 func stopServer() error {
@@ -429,10 +463,23 @@ func installFiles() (string, error) {
 		c.SetStringValue("", `"`+dst+`" "%V"`)
 		c.Close()
 	}
+	if err := listInApps(dst, ico); err != nil {
+		return "", err
+	}
 	return dst, shortcuts(dst, ico)
 }
 
 func uninstall() error {
+	if !hasConsole && box("Lepas dehuyz dari PC ini?\n\nSesi yang sedang aktif akan ditutup.", 0x04|0x30) != 6 { // MB_YESNO|MB_ICONWARNING, IDYES
+		return nil
+	}
+	if cfg, _, err := loadLocalConfig(); err == nil {
+		if resp, err := localPost(cfg, "/api/local/stop", nil); err == nil {
+			resp.Body.Close()
+		}
+	}
+	setAutostart(false)
+	registry.DeleteKey(registry.CURRENT_USER, appsKey)
 	for _, base := range menuKeys {
 		registry.DeleteKey(registry.CURRENT_USER, base+`\command`)
 		registry.DeleteKey(registry.CURRENT_USER, base)

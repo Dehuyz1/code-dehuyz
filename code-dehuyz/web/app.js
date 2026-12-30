@@ -109,7 +109,11 @@ async function api(path, opts) {
 }
 
 async function refresh() {
-  try { state.data = await api('/api/projects'); render(); } catch (e) { if (e.message !== 'login') setStatus('off'); }
+  try {
+    const d = await api('/api/projects');
+    if (state.data && d.version !== state.data.version) { location.reload(); return; } // the app updated itself
+    state.data = d; render(); renderUpdate(d);
+  } catch (e) { if (e.message !== 'login') setStatus('off'); }
 }
 
 async function openSession(project, agent, id, label, flags = []) {
@@ -387,6 +391,8 @@ function render() {
 
 const missing = (a) => !!state.data?.agentsMissing?.includes(a);
 // The main area walks a new user through it: pick a folder, then pick an agent.
+const AGENT_TEXT = { claude: 'Claude Code dari Anthropic', omp: 'Bisa memakai banyak penyedia AI', agy: 'Antigravity dari Google' };
+const FLAG_TEXT = { '--chrome': 'Boleh memakai browser Chrome', '--dangerously-skip-permissions': 'Kerjakan tanpa minta izin (berisiko)' };
 function renderStart(d) {
   if ($('empty').hidden) return;
   const p = d.projects.find((x) => x.path === state.newProject) || (d.projects.length === 1 ? d.projects[0] : null);
@@ -401,7 +407,8 @@ function renderStart(d) {
     box.replaceChildren(el('button', { className: 'Btn Btn-primary', type: 'button', textContent: 'Pilih folder', onclick: () => $('add-project').click() }));
   } else if (p) {
     text.replaceChildren('Mulai sesi baru di ', el('b', { textContent: p.name }), ' dengan:');
-    box.replaceChildren(...d.agents.map((a) => el('button', { className: 'Btn', type: 'button', textContent: a + (missing(a) ? ' · belum terpasang' : ''), onclick: () => openSession(p.path, a, '', `${p.name} · ${a} · baru`) })));
+    box.replaceChildren(...d.agents.map((a) => el('button', { className: 'Btn Start-agent', type: 'button', onclick: () => openSession(p.path, a, '', `${p.name} · ${a} · baru`) },
+      el('b', { textContent: a }), el('span', { className: 'Muted', textContent: [AGENT_TEXT[a], missing(a) && 'belum terpasang'].filter(Boolean).join(' · ') }))));
     note.hidden = !d.agents.some(missing);
     note.textContent = 'Yang belum terpasang akan dipasang dulu dari situs resminya, lalu langsung terbuka.';
   } else {
@@ -677,7 +684,7 @@ const validFlag = /^[A-Za-z0-9_./:=+-]{1,100}$/; // same rule as the server
 const optsAgent = () => opts.querySelector('input[name="opts-agent"]:checked')?.value;
 function optsPresets() {
   const flags = state.data?.agentFlags?.[optsAgent()] || [];
-  $('opts-presets').replaceChildren(...flags.map((f) => el('label', {}, el('input', { type: 'checkbox', value: f }), el('code', { textContent: f }))));
+  $('opts-presets').replaceChildren(...flags.map((f) => el('label', {}, el('input', { type: 'checkbox', value: f }), FLAG_TEXT[f] ? el('span', { textContent: FLAG_TEXT[f], title: f }) : el('code', { textContent: f }))));
   $('opts-preset-set').hidden = !flags.length;
 }
 function openOpts(p) {
@@ -706,6 +713,31 @@ function optsGo() {
 $('opts-go').onclick = optsGo;
 $('opts-extra').oninput = () => { $('opts-err').textContent = ''; };
 onEnter($('opts-extra'), optsGo);
+
+// ---------- help ----------
+$('open-help').onclick = () => { closeDrawer(); $('help').showModal(); };
+$('help-close').onclick = () => $('help').close();
+
+// ---------- self-update (Windows app) ----------
+function renderUpdate(d) {
+  const b = $('update');
+  b.hidden = !d.update;
+  if (!b.dataset.armed && !b.disabled) b.textContent = 'Versi baru siap, pasang';
+  $('app-version').hidden = !d.version;
+  $('app-version').textContent = `dehuyz versi ${d.version}`;
+}
+$('update').onclick = async () => {
+  const b = $('update');
+  const n = state.data.projects.reduce((sum, p) => sum + p.active, 0);
+  if (n && !b.dataset.armed) {
+    b.dataset.armed = '1'; b.textContent = `Tutup ${n} sesi aktif dan pasang?`;
+    setTimeout(() => { delete b.dataset.armed; renderUpdate(state.data); }, 5000);
+    return;
+  }
+  delete b.dataset.armed; b.disabled = true; b.textContent = 'Memasang…';
+  try { await api('/api/update', { method: 'POST' }); setTimeout(() => { b.disabled = false; }, 30000); }
+  catch (e) { b.disabled = false; toast('Gagal memasang: ' + e.message); }
+};
 
 // ---------- delete confirmation ----------
 const del = $('del');

@@ -38,7 +38,7 @@ screenshot bisa langsung di-paste, di PC maupun HP.
 
 ## Batasan (hasil cek VPS)
 
-- VPS dehuyz 141.11.78.45, Ubuntu 24.04, 4 core, RAM 7.8 GB (±4.7 GB bebas), disk sisa 17 GB.
+- VPS dehuyz <IP-VPS>, Ubuntu 24.04, 4 core, RAM 7.8 GB (±4.7 GB bebas), disk sisa 17 GB.
 - Go 1.25.7 (`/usr/local/bin/go`), tmux 3.4, Node 24 sudah ada. Rust tidak ada.
 - Claude Code 2.1.337 di `/root/.local/bin/claude` (tidak ada di PATH non-interaktif → pakai path absolut/`bash -lc`).
   Sesi: `/root/.claude/projects/<path dengan "/" jadi "-">/<uuid>.jsonl`. Baris `"type":"user"`
@@ -150,7 +150,7 @@ lewat dashboard). Karena itu login dibuat di aplikasi:
   (`Restart=always`, `KillMode=process` agar tmux tidak ikut dibunuh saat restart).
 - Caddy: blok `code.dehuyz.com` dengan Origin cert baru `/etc/caddy/certs/code.pem/.key`, `reverse_proxy 127.0.0.1:8160`.
   Backup Caddyfile dulu dengan pola nama yang sudah ada (`Caddyfile.bak-YYYYMMDD-HHMMSS-code`).
-- DNS: A `code.dehuyz.com` → 141.11.78.45, proxied.
+- DNS: A `code.dehuyz.com` → <IP-VPS>, proxied.
 
 ### Uji
 
@@ -169,7 +169,7 @@ lewat dashboard). Karena itu login dibuat di aplikasi:
 
 - Go + `creack/pty` + `coder/websocket`, frontend vanilla JS + xterm.js (di-vendor), tanpa framework/build step.
 - tmux socket terpisah `-L codedeck`.
-- Login password + cookie HMAC (Access belum aktif). Email login pemilik: dehuyz22@gmail.com (dipakai bila Access diaktifkan).
+- Login password + cookie HMAC (Access belum aktif). Email login pemilik: <email-pemilik> (dipakai bila Access diaktifkan).
 - Port 8160, folder `/opt/code-dehuyz`, paste dibersihkan setelah 7 hari.
 - Tidak ada batas jumlah sesi (angka di sidebar = aktif/total, bukan "/5").
 - Tombol `+` di atas daftar (buat project/folder baru) tidak dibuat dulu: folder yang dibuat lewat terminal otomatis muncul.

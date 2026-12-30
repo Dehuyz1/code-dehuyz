@@ -19,6 +19,7 @@ import (
 type ConMux struct {
 	Shell []string // the agent command is appended as the last argument, e.g. pwsh -Command
 	mu    sync.Mutex
+	shut  bool // an update is replacing the app: no new sessions
 	sess  map[string]*conSession
 }
 
@@ -40,6 +41,27 @@ type conSession struct {
 	buf    []byte
 	subs   map[*conPane]bool
 	closed bool
+}
+
+// Shut refuses new sessions from now on. It fails when sessions run, unless force: then it ends them.
+func (m *ConMux) Shut(force bool) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if len(m.sess) > 0 && !force {
+		return false
+	}
+	m.shut = true
+	for _, s := range m.sess {
+		windows.TerminateJobObject(s.job, 1)
+	}
+	return true
+}
+
+// Reopen takes Shut back.
+func (m *ConMux) Reopen() {
+	m.mu.Lock()
+	m.shut = false
+	m.mu.Unlock()
 }
 
 func (m *ConMux) List() ([]Live, error) {
@@ -64,6 +86,9 @@ func (m *ConMux) get(name string) *conSession {
 func (m *ConMux) Start(name, dir, cmd, project, agent, sid string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if m.shut {
+		return errors.New("aplikasi sedang memperbarui diri, coba lagi sebentar")
+	}
 	if m.sess[name] != nil {
 		return errors.New("session exists: " + name)
 	}

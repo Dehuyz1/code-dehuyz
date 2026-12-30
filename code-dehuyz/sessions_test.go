@@ -69,7 +69,7 @@ func TestOmpGroupsByCwd(t *testing.T) {
 		t.Fatalf("/home/project: %+v", root)
 	}
 	w := m["/home/project/wahub2"]
-	if len(w) != 1 || w[0].Title != "Check prod jumbo wahub 2" {
+	if len(w) != 1 || w[0].Title != "Check prod server 2" {
 		t.Fatalf("wahub2: %+v", w)
 	}
 	if len(m) != 2 {

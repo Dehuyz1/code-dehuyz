@@ -109,6 +109,7 @@ func serve(cfg *Config, auth *Auth, tm Mux, launch *launcher) error {
 		mux.HandleFunc("/auth", srv.handleAuthLink)
 		mux.HandleFunc("/api/local/launch", srv.handleLaunch)
 		mux.HandleFunc("/api/local/stop", srv.handleStop)
+		mux.HandleFunc("/api/update", srv.handleUpdate)
 	}
 	log.Printf("listening on %s", cfg.Listen)
 	h := auth.Middleware(mux)
@@ -120,7 +121,7 @@ func serve(cfg *Config, auth *Auth, tm Mux, launch *launcher) error {
 		return err
 	}
 	if launch != nil && launch.ready != nil {
-		go launch.ready()
+		go launch.ready(ln)
 	}
 	return http.Serve(ln, h)
 }

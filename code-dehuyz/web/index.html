@@ -26,6 +26,7 @@
     <symbol id="i-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></symbol>
     <symbol id="i-upload" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/></symbol>
     <symbol id="i-settings" viewBox="0 0 24 24"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 2.5-3 4M12 17.5v.01"/></symbol>
     <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M10 11v6M14 11v6"/></symbol>
     <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></symbol>
     <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5"/></symbol>
@@ -75,8 +76,10 @@
           <ul class="Files" id="files"></ul>
         </section>
         <footer class="Side-foot">
+          <button class="Btn Side-update" id="update" hidden>Versi baru siap, pasang</button>
           <button class="Btn Side-settings" id="open-settings"><svg aria-hidden="true"><use href="#i-settings"/></svg>Pengaturan</button>
           <button class="Btn Side-settings" id="open-trash"><svg aria-hidden="true"><use href="#i-trash"/></svg>Sampah</button>
+          <button class="Btn Side-settings" id="open-help"><svg aria-hidden="true"><use href="#i-help"/></svg>Bantuan</button>
         </footer>
       </nav>
       <div class="Drawer-spacer"></div>
@@ -95,7 +98,7 @@
         <p id="empty-text"></p>
         <div class="Start" id="start"></div>
         <p class="Muted" id="start-note" hidden></p>
-        <p class="Muted" id="empty-tip">Screenshot bisa langsung di-paste (Ctrl+V) atau di-drop ke terminal.</p>
+        <p class="Muted" id="empty-tip">Kalau terminal bertanya, pilih jawaban dengan ↑ ↓ lalu Enter. Screenshot bisa langsung di-paste (Ctrl+V) atau di-drop ke terminal.</p>
       </div>
     </div>
     <form class="Input" id="input" hidden>
@@ -214,6 +217,7 @@
         <div class="Meter"><dt>Disk</dt><dd><span class="Bar"><i id="sys-disk-bar"></i></span><span id="sys-disk">…</span></dd></div>
       </dl>
       <p class="Muted Sys-line" id="sys-line"></p>
+      <p class="Muted Sys-line" id="app-version" hidden></p>
     </section>
 
     <form class="Set" id="pw-form" aria-labelledby="pw-title">
@@ -231,6 +235,26 @@
       <p class="Muted">Semua browser dan HP lain yang sedang login akan keluar, dan terminalnya terputus. Browser ini tetap masuk.</p>
       <div class="Picker-foot"><button class="Btn Btn-danger" id="logout-others">Keluarkan browser lain</button></div>
     </section>
+  </div>
+</dialog>
+
+<dialog class="Picker Help" id="help" aria-labelledby="help-title">
+  <div class="Picker-body">
+    <header class="Picker-head">
+      <h2 id="help-title">Bantuan</h2>
+      <button class="Icon" id="help-close" aria-label="Tutup"><svg><use href="#i-x"/></svg></button>
+    </header>
+    <section class="Set"><h3>Mulai</h3>
+      <p>Tekan <b>Tambah project</b> dan pilih folder kerja, lalu tekan <b>+</b> pada project untuk membuka sesi baru. Tulis permintaanmu dengan bahasa biasa, lalu Enter.</p></section>
+    <section class="Set"><h3>Pertama kali</h3>
+      <p>Agent meminta login ke akunmu sendiri. Ikuti petunjuk di layar; cukup sekali.</p>
+      <p>Kalau muncul <b>Trust this folder?</b>, tekan ↓ sampai <b>Yes</b> lalu Enter. Jawab Yes hanya untuk folder yang isinya kamu percaya. Pilihan No menutup sesi.</p></section>
+    <section class="Set"><h3>Saat agent meminta izin</h3>
+      <p>Baca dulu apa yang akan dilakukan, lalu pilih dengan ↑ ↓ dan Enter. Tekan Esc untuk menghentikan agent.</p></section>
+    <section class="Set"><h3>Copy dan paste</h3>
+      <p>Paste teks atau screenshot dengan Ctrl+V. Untuk copy, tahan Shift sambil drag, lalu Ctrl+C.</p></section>
+    <section class="Set"><h3>Menutup dan melanjutkan</h3>
+      <p>Menutup jendela ini tidak menghentikan sesi. Sesi yang ditutup tetap ada di sidebar; klik untuk melanjutkan percakapannya.</p></section>
   </div>
 </dialog>
 

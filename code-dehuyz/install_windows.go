@@ -35,7 +35,8 @@ func offerInstall() (bool, error) {
 	}
 	old, err := os.ReadFile(dst)
 	installed := err == nil
-	if !installed || !bytes.Equal(mine, old) {
+	// an old download must not replace a copy that has updated itself since
+	if !installed || (!bytes.Equal(mine, old) && exeVersion(dst) <= myVersion()) {
 		q := "Pasang dehuyz di PC ini?\n\nShortcut dibuat di Desktop dan Start Menu. Pilih No untuk memakainya tanpa memasang."
 		if installed {
 			q = "Perbarui dehuyz yang sudah terpasang dengan versi ini?"

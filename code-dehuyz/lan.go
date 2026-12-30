@@ -33,7 +33,10 @@ func serveLAN(addr, certPath string, h http.Handler) {
 		TLSNextProto: map[string]func(*http.Server, *tls.Conn, http.Handler){},
 	}
 	log.Printf("lan: listening on https://%s", addr)
-	log.Printf("lan: %v", s.ListenAndServeTLS("", "")) // the local address keeps working
+	for range 15 { // during a self-update the old process still holds the port for a moment
+		log.Printf("lan: %v", s.ListenAndServeTLS("", "")) // the local address keeps working
+		time.Sleep(2 * time.Second)
+	}
 }
 
 // lanHandler keeps the this-PC-only endpoints off the network and drops the proxy header a

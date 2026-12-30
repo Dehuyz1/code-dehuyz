@@ -125,13 +125,13 @@ Behaviour:
 
 - unit: `ExecStart=/opt/code-dehuyz/code-dehuyz -config /etc/code-dehuyz/config.json`, `Restart=always`, `KillMode=process`, `User=root`, `Environment=HOME=/root`.
 - Caddy: backup `/etc/caddy/Caddyfile.bak-<YYYYMMDD-HHMMSS>-code`; add `code.dehuyz.com { tls /etc/caddy/certs/code.pem /etc/caddy/certs/code.key; reverse_proxy 127.0.0.1:8160 }` (+ `header_up X-Real-IP {http.request.header.CF-Connecting-IP}` like neighbours); `caddy validate` then `systemctl reload caddy`.
-- Cloudflare API (token from `D:\PROJECT\Profil\CF.txt`, never printed): create Origin CA cert for `code.dehuyz.com` (15 y, RSA) → `/etc/caddy/certs/code.pem|key` 0600; DNS A `code` → 141.11.78.45 proxied. If token lacks permission: report, fall back to dashboard instructions.
-- Password: generate 24 chars, store bcrypt in config, save plaintext to `D:\PROJECT\Profil\CODE-DEHUYZ.txt` (local, next to CF.txt), tell user where.
+- Cloudflare API (token from `<folder-rahasia>\CF.txt`, never printed): create Origin CA cert for `code.dehuyz.com` (15 y, RSA) → `/etc/caddy/certs/code.pem|key` 0600; DNS A `code` → <IP-VPS> proxied. If token lacks permission: report, fall back to dashboard instructions.
+- Password: generate 24 chars, store bcrypt in config, save plaintext to `<folder-rahasia>\CODE-DEHUYZ.txt` (local, next to CF.txt), tell user where.
 - Record the new subdomain in `CF.txt` notes section ("A code.dehuyz.com … proxied, sejak 2026-12-16").
 
 - [ ] E2E in Chrome (claude-in-chrome), each a pass/fail line in the final report:
   1. wrong password → error shown; right password → app.
-  2. `curl -k https://141.11.78.45/api/projects -H 'Host: code.dehuyz.com'` → 401.
+  2. `curl -k https://<IP-VPS>/api/projects -H 'Host: code.dehuyz.com'` → 401.
   3. new Claude session in `/tmp`-like scratch project (`/home/project/_codedeck-test`) → type `ping` → reply appears.
   4. close tab, reopen → same session still live, history visible.
   5. kill via `×` → inactive; click it → resumes (`--resume`) with previous `ping` in history.

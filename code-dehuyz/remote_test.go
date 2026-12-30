@@ -6,13 +6,13 @@ import (
 )
 
 func TestOriginOK(t *testing.T) {
-	c := &Config{Origin: "http://127.0.0.1:8170", Origins: []string{"https://dehuyz.tail7f8a7e.ts.net"}}
+	c := &Config{Origin: "http://127.0.0.1:8170", Origins: []string{"https://pc.tailnet-contoh.ts.net"}}
 	for o, want := range map[string]bool{
 		"http://127.0.0.1:8170":             true,
-		"https://dehuyz.tail7f8a7e.ts.net":  true,
+		"https://pc.tailnet-contoh.ts.net":  true,
 		"https://evil.example":              false,
 		"":                                  false,
-		"https://dehuyz.tail7f8a7e.ts.net.": false,
+		"https://pc.tailnet-contoh.ts.net.": false,
 	} {
 		if got := c.originOK(o); got != want {
 			t.Errorf("originOK(%q) = %v, want %v", o, got, want)
@@ -30,7 +30,7 @@ func TestLocalPassword(t *testing.T) {
 	if w := localReq(h, "/api/local/password", "salah", `{"password":"password-baru-123"}`); w.Code != http.StatusForbidden {
 		t.Fatalf("wrong key: %d", w.Code)
 	}
-	if w := localReq(h, "/api/local/password", key, `{"password":"password-baru-123"}`, "X-Forwarded-For", "100.90.177.43"); w.Code != http.StatusForbidden {
+	if w := localReq(h, "/api/local/password", key, `{"password":"password-baru-123"}`, "X-Forwarded-For", "100.64.0.1"); w.Code != http.StatusForbidden {
 		t.Fatalf("proxied (e.g. tailscale serve from the phone): %d", w.Code)
 	}
 	if w := localReq(h, "/api/local/password", key, `{"password":"pendek"}`); w.Code != http.StatusBadRequest {

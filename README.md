@@ -20,7 +20,7 @@ Ada dua versi dari kode yang sama:
 
 Butuh Windows 10 versi 1809 atau lebih baru, serta Chrome atau Edge.
 
-1. Klik dua kali `dehuyz.exe`.
+1. Unduh [dehuyz.exe](https://github.com/Dehuyz1/code-dehuyz/releases/latest/download/dehuyz.exe), lalu klik dua kali.
    Kalau muncul "Windows protected your PC", pilih **More info**, lalu **Run anyway**.
    Peringatan ini muncul karena file belum ditandatangani.
 2. Pilih **Yes** saat ditanya "Pasang dehuyz di PC ini?". Shortcut muncul di Desktop dan Start Menu.
@@ -29,7 +29,16 @@ Butuh Windows 10 versi 1809 atau lebih baru, serta Chrome atau Edge.
    CLI yang belum ada dipasang dulu dari situs resminya, lalu langsung terbuka.
 5. Login ke akun CLI itu dengan akunmu sendiri. Cukup sekali.
 
-Untuk memperbarui, klik dua kali `dehuyz.exe` versi baru dan pilih **Yes**. Sesi yang aktif akan ditutup.
+Bingung memakainya? Tekan **Bantuan** di pojok kiri bawah aplikasi.
+
+### Update otomatis
+
+Aplikasi mengecek versi baru saat dibuka dan setiap 6 jam, lalu mengunduhnya sendiri. Versi baru dipasang saat
+tidak ada sesi aktif. Kalau ada, tombol **Versi baru siap, pasang** muncul di sidebar dan di menu ikon tray.
+Kalau versi baru gagal menyala, aplikasi kembali ke versi sebelumnya.
+
+Setiap update diperiksa tanda tangannya, jadi file yang bukan dari pembuatnya ditolak. Untuk mematikan fitur ini,
+tambahkan `"no_update": true` ke `config.json`.
 
 ### Ikon di system tray
 
@@ -37,6 +46,9 @@ Selama aplikasi berjalan, ada ikon hijau `>_` di dekat jam. Kalau tidak kelihata
 
 - **Klik kiri** membuka jendela aplikasi.
 - **Klik kanan** menampilkan jumlah sesi aktif, **Buka dehuyz**, dan **Keluar**.
+- **Nyalakan bersama Windows** membuat aplikasi langsung siap setelah PC dinyalakan. Bawaannya mati.
+- **Salin info masalah** menyalin versi dan catatan error untuk dikirim lewat chat. Isinya tidak termasuk password
+  atau percakapan.
 
 Menutup jendela tidak menghentikan sesi. Untuk benar-benar berhenti, pilih **Keluar**; kalau masih ada sesi aktif,
 aplikasi bertanya dulu.
@@ -44,7 +56,7 @@ aplikasi bertanya dulu.
 ### Izin agent
 
 Bawaannya, Claude dan agy meminta izin sesuai aturan masing-masing. Untuk melewatinya, klik **+** pada
-project, pilih **opsi…**, lalu centang `--dangerously-skip-permissions`. Dengan opsi itu agent bisa mengubah
+project, pilih **opsi…**, lalu centang **Kerjakan tanpa minta izin** (`--dangerously-skip-permissions`). Dengan opsi itu agent bisa mengubah
 dan menghapus file atau menjalankan perintah tanpa bertanya, jadi pakai hanya di folder yang aman.
 
 ### Perintah terminal
@@ -100,7 +112,7 @@ Catatan itu ditulis otomatis. `CLAUDE.md`, `AGENTS.md`, dan `GEMINI.md` milikmu 
 
 ### Melepas
 
-Jalankan `dehuyz stop`, lalu `dehuyz uninstall`. Setelah itu hapus folder dan file di tabel atas kalau tidak
+Buka Settings Windows > Apps, cari **dehuyz**, lalu pilih Uninstall. Bisa juga dengan `dehuyz uninstall`. Setelah itu hapus folder dan file di tabel atas kalau tidak
 diperlukan lagi. CLI yang sudah terpasang dan riwayat chat tidak ikut terhapus.
 
 ### Kalau ada masalah
@@ -111,7 +123,8 @@ diperlukan lagi. CLI yang sudah terpasang dan riwayat chat tidak ikut terhapus.
 | Versi lama masih terbuka setelah update | `dehuyz stop`, lalu buka lagi |
 | HP tidak bisa masuk setelah PC restart | Buka aplikasinya sekali di PC |
 | Copy tidak jalan | Tahan Shift sambil drag, lalu Ctrl+C |
-| Lainnya | Lihat `%LOCALAPPDATA%\code-dehuyz\server.log` |
+| Sesi langsung tertutup setelah "Trust this folder?" | Buka sesi lagi, tekan ↓ ke **Yes**, lalu Enter |
+| Lainnya | Klik kanan ikon tray, **Salin info masalah**, lalu kirim ke pembuatnya |
 
 ## Pasang di VPS
 
@@ -134,3 +147,15 @@ sh code-dehuyz/deploy/build-windows.sh
 
 Skrip ini menjalankan semua tes, lalu membuat `code-dehuyz/dist/dehuyz.exe`. `code.exe` di folder yang sama
 adalah file yang sama dengan nama lama. Ikon dibuat oleh `code-dehuyz/deploy/make-icon.py`.
+
+### Merilis versi baru
+
+Commit dan push dulu, lalu:
+
+```sh
+sh code-dehuyz/deploy/release.sh "Catatan singkat untuk versi ini"
+```
+
+Skrip ini menjalankan tes, membuat exe dengan nomor versi berikutnya, menandatanganinya, dan menerbitkannya di
+GitHub Releases. Kunci tanda tangan ada di `~/.dehuyz/update.key` dan tidak boleh masuk repo. Kalau kunci itu hilang,
+aplikasi yang sudah terpasang tidak bisa menerima update lagi, jadi simpan cadangannya di tempat aman.
