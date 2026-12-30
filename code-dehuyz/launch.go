@@ -19,7 +19,8 @@ import (
 const launchTTL = time.Minute
 
 type launcher struct {
-	stop   func() // shuts the server down (code stop)
+	stop   func()                         // shuts the server down (code stop)
+	prep   func(agent, cmd string) string // optional: last changes to a session's command
 	mu     sync.Mutex
 	tokens map[string]time.Time
 }

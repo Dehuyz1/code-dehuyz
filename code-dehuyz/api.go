@@ -237,6 +237,9 @@ func (s *Server) handleSessions(w http.ResponseWriter, r *http.Request) {
 	if len(req.Flags) > 0 {
 		cmd += " " + strings.Join(req.Flags, " ")
 	}
+	if s.launch != nil && s.launch.prep != nil {
+		cmd = s.launch.prep(req.Agent, cmd)
+	}
 	if err := s.tm.Start(name, req.Project, cmd, req.Project, req.Agent, req.ID); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return

@@ -141,9 +141,11 @@ func agentEnv(name string) []string {
 		tok.Close()
 	}
 	if exe, err := os.Executable(); err == nil {
+		home, _ := os.UserHomeDir()
+		clis := strings.Join(cliDirs(home, os.Getenv("LOCALAPPDATA")), ";")
 		for i, kv := range env {
 			if len(kv) > 5 && strings.EqualFold(kv[:5], "PATH=") {
-				env[i] = kv[:5] + filepath.Dir(exe) + ";" + kv[5:]
+				env[i] = kv[:5] + filepath.Dir(exe) + ";" + strings.TrimRight(kv[5:], ";") + ";" + clis
 			}
 		}
 	}

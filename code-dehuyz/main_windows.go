@@ -113,10 +113,11 @@ func fail(err error) {
 	os.Exit(1)
 }
 
-func box(msg string, icon uintptr) {
+func box(msg string, flags uintptr) uintptr {
 	t, _ := windows.UTF16PtrFromString(appName)
 	m, _ := windows.UTF16PtrFromString(msg)
-	procMessageBox.Call(0, uintptr(unsafe.Pointer(m)), uintptr(unsafe.Pointer(t)), icon)
+	r, _, _ := procMessageBox.Call(0, uintptr(unsafe.Pointer(m)), uintptr(unsafe.Pointer(t)), flags)
+	return r
 }
 
 func dataDir() string { return filepath.Join(os.Getenv("LOCALAPPDATA"), appName) }
@@ -169,8 +170,8 @@ func runServer() error {
 	if err == nil {
 		log.SetOutput(logf)
 	}
-	shell, err := exec.LookPath("pwsh.exe")
-	if err != nil {
+	shell := findPwsh(exec.LookPath, os.Getenv("ProgramFiles"))
+	if shell == "" {
 		if shell, err = exec.LookPath("powershell.exe"); err != nil {
 			return errors.New("PowerShell tidak ditemukan")
 		}
@@ -178,10 +179,17 @@ func runServer() error {
 	auth := NewAuth(cfg)
 	auth.cfgPath = path
 	// the agent command goes through PowerShell so npm .ps1/.cmd shims (claude) resolve like in a terminal
-	return serve(cfg, auth, NewConMux(shell, "-NoLogo", "-Command"), newLauncher(func() {
+	l := newLauncher(func() {
 		log.Print("stopped by `code stop`")
 		os.Exit(0) // the jobs close with the process and take every agent with them
-	}))
+	})
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return err
+	}
+	l.prep = func(agent, cmd string) string { return prepareAgent(home, agent, cmd) }
+	// Bypass: a fresh Windows blocks the .ps1 shims npm makes for the agents
+	return serve(cfg, auth, NewConMux(shell, "-NoLogo", "-ExecutionPolicy", "Bypass", "-Command"), l)
 }
 
 // realPath returns the folder with its on-disk letter case, so "d:\proj" and "D:\Proj"
@@ -230,6 +238,7 @@ func openFolder(arg string) error {
 	}
 	link, err := requestLaunch(cfg, dir)
 	if err != nil && isConnRefused(err) {
+		offerPwsh() // before the server starts, because it picks its shell then
 		if err = startServer(); err != nil {
 			return err
 		}

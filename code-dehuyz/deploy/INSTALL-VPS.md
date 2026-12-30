@@ -77,8 +77,16 @@ agy login --no-browser    # buka URL-nya di browser mana saja, tempel kodenya ke
 ### Chat antar sesi
 
 Agent memanggil `code-dehuyz sessions` / `code-dehuyz send <sesi> "<pesan>"` (install.sh membuat symlink
-`/usr/local/bin/code-dehuyz`). Supaya agent tahu, tambahkan catatan singkat ke `/root/.claude/CLAUDE.md`,
-`/root/.omp/agent/AGENTS.md` dan `/root/.gemini/GEMINI.md` (salin bagian `<!-- code.dehuyz chat -->` dari VPS lama).
+`/usr/local/bin/code-dehuyz`). Supaya agent tahu, simpan catatannya sebagai file sendiri di folder rules
+(di Windows ini otomatis, lihat `agents_windows.go`):
+
+```sh
+cd /opt/code-dehuyz/src
+note() { mkdir -p "$(dirname "$1")"; { printf "$2"; sed 's/{cli}/code-dehuyz/g' notes.md; } > "$1"; }
+note /root/.claude/rules/code-dehuyz.md ''
+note /root/.omp/agent/rules/code-dehuyz.md '---\nalwaysApply: true\ndescription: Chat antar sesi\n---\n'
+note /root/.gemini/config/rules/code-dehuyz.md '---\ntrigger: always_on\ndescription: Chat antar sesi\n---\n'
+```
 
 ## 5. Caddy + sertifikat Cloudflare Origin
 
