@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -114,5 +115,12 @@ func serve(cfg *Config, auth *Auth, tm Mux, launch *launcher) error {
 	if cfg.LAN != "" {
 		go serveLAN(cfg.LAN, filepath.Join(filepath.Dir(auth.cfgPath), "lan.pem"), h)
 	}
-	return http.ListenAndServe(cfg.Listen, h)
+	ln, err := net.Listen("tcp", cfg.Listen)
+	if err != nil {
+		return err
+	}
+	if launch != nil && launch.ready != nil {
+		go launch.ready()
+	}
+	return http.Serve(ln, h)
 }

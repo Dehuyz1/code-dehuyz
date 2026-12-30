@@ -80,7 +80,7 @@ func (a *Auth) authed(r *http.Request) bool {
 func (a *Auth) Middleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// /auth and /api/local/ check their own one-time token or local key (launch.go)
-		if r.URL.Path == "/login" || r.URL.Path == "/login.css" || r.URL.Path == "/auth" || strings.HasPrefix(r.URL.Path, "/api/local/") || a.authed(r) {
+		if r.URL.Path == "/login" || r.URL.Path == "/login.css" || r.URL.Path == "/icon.png" || r.URL.Path == "/auth" || strings.HasPrefix(r.URL.Path, "/api/local/") || a.authed(r) {
 			next.ServeHTTP(w, r)
 			return
 		}

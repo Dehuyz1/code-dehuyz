@@ -19,6 +19,7 @@ import (
 const launchTTL = time.Minute
 
 type launcher struct {
+	ready   func()                         // optional: runs once the server accepts connections
 	stop    func()                         // shuts the server down (code stop)
 	prep    func(agent, cmd string) string // optional: last changes to a session's command
 	missing func() []string                // optional: agents whose CLI is not installed yet

@@ -31,6 +31,16 @@ Butuh Windows 10 versi 1809 atau lebih baru, serta Chrome atau Edge.
 
 Untuk memperbarui, klik dua kali `dehuyz.exe` versi baru dan pilih **Yes**. Sesi yang aktif akan ditutup.
 
+### Ikon di system tray
+
+Selama aplikasi berjalan, ada ikon hijau `>_` di dekat jam. Kalau tidak kelihatan, klik panah **^** di sana.
+
+- **Klik kiri** membuka jendela aplikasi.
+- **Klik kanan** menampilkan jumlah sesi aktif, **Buka dehuyz**, dan **Keluar**.
+
+Menutup jendela tidak menghentikan sesi. Untuk benar-benar berhenti, pilih **Keluar**; kalau masih ada sesi aktif,
+aplikasi bertanya dulu.
+
 ### Izin agent
 
 Bawaannya, Claude dan agy meminta izin sesuai aturan masing-masing. Untuk melewatinya, klik **+** pada
@@ -123,4 +133,4 @@ sh code-dehuyz/deploy/build-windows.sh
 ```
 
 Skrip ini menjalankan semua tes, lalu membuat `code-dehuyz/dist/dehuyz.exe`. `code.exe` di folder yang sama
-adalah file yang sama dengan nama lama.
+adalah file yang sama dengan nama lama. Ikon dibuat oleh `code-dehuyz/deploy/make-icon.py`.

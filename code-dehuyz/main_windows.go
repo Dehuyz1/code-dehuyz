@@ -44,6 +44,10 @@ var (
 )
 
 func main() {
+	// sharp dialogs, menu and tray icon on scaled displays; missing before Windows 10 1703
+	if p := user32.NewProc("SetProcessDpiAwarenessContext"); p.Find() == nil {
+		p.Call(^uintptr(3)) // PER_MONITOR_AWARE_V2 (-4)
+	}
 	hasConsole = attachParentConsole()
 	args := os.Args[1:]
 	cmd := ""
@@ -190,18 +194,30 @@ func runServer() error {
 	auth := NewAuth(cfg)
 	auth.cfgPath = path
 	// the agent command goes through PowerShell so npm .ps1/.cmd shims (claude) resolve like in a terminal
-	l := newLauncher(func() {
-		log.Print("stopped by `code stop`")
+	// Bypass: a fresh Windows blocks the .ps1 shims npm makes for the agents
+	mux := NewConMux(shell, "-NoLogo", "-ExecutionPolicy", "Bypass", "-Command")
+	t := &tray{
+		active: func() int { ls, _ := mux.List(); return len(ls) },
+		open: func() {
+			if err := openApp(""); err != nil {
+				box(err.Error(), 0x10) // MB_ICONERROR
+			}
+		},
+	}
+	t.quit = func() {
+		log.Print("stopped")
+		t.remove()
 		os.Exit(0) // the jobs close with the process and take every agent with them
-	})
+	}
+	l := newLauncher(t.quit)
+	l.ready = t.run
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return err
 	}
 	l.missing = func() []string { return missingCLIs(cfg.Agents) }
 	l.prep = func(agent, cmd string) string { return prepareAgent(home, agent, cmd) }
-	// Bypass: a fresh Windows blocks the .ps1 shims npm makes for the agents
-	return serve(cfg, auth, NewConMux(shell, "-NoLogo", "-ExecutionPolicy", "Bypass", "-Command"), l)
+	return serve(cfg, auth, mux, l)
 }
 
 // realPath returns the folder with its on-disk letter case, so "d:\proj" and "D:\Proj"
